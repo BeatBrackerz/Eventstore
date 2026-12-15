@@ -181,6 +181,7 @@ export class DynamoDbEventRepository implements IEventRepository {
     /** Events with positions in (after, head], at most `max` */
     private async scanLog(after: number, head: number, max: number): Promise<EventRecord[]> {
         const events: EventRecord[] = [];
+        if (after >= head) return events;
         for (let bucket = Math.floor((after + 1) / BUCKET); bucket <= Math.floor(head / BUCKET) && events.length < max; bucket++) {
             const items = await this.queryAll({
                 KeyConditionExpression: 'pk = :pk AND sk BETWEEN :from AND :to',
