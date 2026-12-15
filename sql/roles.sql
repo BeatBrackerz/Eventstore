@@ -37,6 +37,7 @@ grant select, insert on public.events to es_writer;
 grant select, insert, update on public.aggregate_sequences to es_writer;
 grant select, insert, delete on public.snapshots to es_writer;
 grant select, insert on public.es_keys to es_writer;
+grant select, insert on public.es_audit to es_writer;
 grant usage, select on all sequences in schema public to es_writer;
 grant execute on function public.es_append_events, public.es_load_stream, public.es_aggregate_stats,
   public.es_aggregate_since, public.es_uuid_v7 to es_writer;
@@ -46,6 +47,7 @@ grant select on public.events to es_projector;
 grant select, insert, update on public.es_projections to es_projector;
 grant select on public.es_projection_status to es_projector;
 grant select on public.es_keys to es_projector; -- decrypts events in the compliance mode
+grant select, insert on public.es_audit to es_projector; -- log reads are audited
 grant execute on function public.es_read_all, public.es_project, public.es_reset_projection to es_projector;
 
 -- es_admin: everything above, plus data key rotation and destruction
@@ -62,7 +64,8 @@ begin
     select * from (values
       ('events', 'es_writer', 'all'), ('aggregate_sequences', 'es_writer', 'all'), ('snapshots', 'es_writer', 'all'),
       ('es_keys', 'es_writer', 'all'), ('events', 'es_projector', 'select'), ('es_projections', 'es_projector', 'all'),
-      ('es_keys', 'es_projector', 'select'), ('es_keys', 'es_admin', 'all'), ('snapshots', 'es_admin', 'all')
+      ('es_keys', 'es_projector', 'select'), ('es_keys', 'es_admin', 'all'), ('snapshots', 'es_admin', 'all'),
+      ('es_audit', 'es_writer', 'all'), ('es_audit', 'es_projector', 'all')
     ) as g(table_name, role_name, command)
   loop
     execute format('drop policy if exists %I on public.%I', 'es_role_' || v_grant.role_name, v_grant.table_name);

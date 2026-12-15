@@ -77,6 +77,21 @@ export async function open(key: Uint8Array, iv: string, ct: string, aad: string)
     }
 }
 
+/** HMAC-SHA-256 of a UTF-8 string, hex */
+export async function hmacSha256(key: Uint8Array, text: string): Promise<string> {
+    const subtle = webCrypto().subtle;
+    const hmacKey = await subtle.importKey('raw', key as Bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await subtle.sign('HMAC', hmacKey, utf8(text) as Bytes));
+    return [...mac].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Comparison whose duration does not depend on where the strings differ */
+export function constantTimeEqual(a: string, b: string): boolean {
+    let diff = a.length ^ b.length;
+    for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+    return diff === 0;
+}
+
 // --- SHA-256 (FIPS 180-4), synchronous: Web Crypto only offers an asynchronous digest ----------
 
 const K = new Uint32Array([

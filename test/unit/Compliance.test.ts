@@ -18,6 +18,7 @@ import {
     NoOpCacheService,
     sqliteExecutor,
     SqlEventRepository,
+    SqlAuditSink,
     SqlKeyStore,
     SqlSequenceRepository,
     SqlSnapshotRepository,
@@ -425,5 +426,76 @@ describe('data key compromise (T-019, CRY-13)', () => {
         expect(raw('SELECT payload FROM es_events ORDER BY sequence_number').map(r => JSON.parse(r.payload).kid)).toEqual([before, rotated]);
         expect((await store.getAggregateEvents('c1', 'customer')).map(e => e.payload.name)).toEqual(['before', 'after']);
         expect(audit.entries.find(e => e.action === 'key.create' && e.detail?.includes('INC-42'))).toMatchObject({ keyId: rotated });
+    });
+});
+
+describe('audit trail store, chain anchor and monitoring (T-015, T-018, OPS-14/17, PSS-04)', () => {
+    it('continues the hash chain across restarts and detects a changed stored entry', async () => {
+        const { db, executor } = await setup();
+        const make = () => new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, keyStore: new SqlKeyStore(executor), audit: new HashChainedAuditSink(new SqlAuditSink(executor)),
+                keyProvider: new LocalKeyProvider({ keys: { k: 'tQJ0dI5Y4y2l8x2p3iFq3b6c5U7q8p9r0s1t2u3v4w8=' } }) },
+        });
+        await make().appendEvent(ev('Registered', 'c1', { name: SECRET }));
+        const restarted = make(); // new process: the chain continues from the newest stored entry
+        await restarted.appendEvent(ev('Renamed', 'c1', { name: 'x' }));
+        expect(await restarted.compliance!.verifyAuditTrail()).toMatchObject({ brokenAt: -1 });
+        const { entries } = await restarted.compliance!.verifyAuditTrail();
+        expect(entries).toBeGreaterThanOrEqual(4);
+
+        const [row] = db.prepare("SELECT seq, entry FROM es_audit WHERE action = 'event.append' ORDER BY seq LIMIT 1").all() as Array<{ seq: number; entry: string }>;
+        db.prepare('UPDATE es_audit SET entry = ? WHERE seq = ?').run(JSON.stringify({ ...JSON.parse(row.entry), actor: 'mallory' }), row.seq);
+        expect((await restarted.compliance!.verifyAuditTrail()).brokenAt).toBe(row.seq - 1);
+        expect(JSON.stringify(db.prepare('SELECT entry FROM es_audit').all())).not.toContain('Erika');
+    });
+
+    it('fails the operation and calls onAuditFailure when the audit trail is unavailable', async () => {
+        const { executor, keyProvider } = await setup();
+        const failures: string[] = [];
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, keyProvider, keyStore: new SqlKeyStore(executor),
+                audit: { record: () => { throw new Error('SIEM down'); } }, onAuditFailure: (_, entry) => failures.push(entry.action) },
+        });
+        await expect(store.appendEvent(ev('Registered', 'c1', { name: SECRET }))).rejects.toThrow(/Audit trail unavailable/);
+        expect(failures.length).toBeGreaterThan(0);
+    });
+
+    it('lets each tenant query only its own audit entries', async () => {
+        const { executor } = await setup();
+        let current: string | undefined;
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, tenant: () => current, keyStore: new SqlKeyStore(executor), audit: new SqlAuditSink(executor),
+                keyProvider: new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } }) },
+        });
+        current = 'acme'; await store.appendEvent(ev('Registered', 'a1', { name: 'a' }));
+        current = 'globex'; await store.appendEvent(ev('Registered', 'g1', { name: 'g' }));
+        current = 'acme';
+        const own = await store.compliance!.queryAudit({ tenant: 'globex' });
+        expect(own.length).toBeGreaterThan(0);
+        expect(own.every(e => e.tenant === 'acme')).toBe(true);
+        expect((await store.compliance!.queryAudit({ aggregate: { type: 'customer', id: 'a1' } })).map(e => e.action)).toContain('event.append');
+        current = undefined;
+        await expect(store.compliance!.queryAudit()).rejects.toThrow(/needs a tenant/);
+    });
+});
+
+describe('export integrity (T-020, PI-01)', () => {
+    it('signs exports with an HMAC and rejects changed ones', async () => {
+        const { store } = await setup();
+        await store.appendEvents([ev('Registered', 'c1', { name: SECRET }), ev('Renamed', 'c1', { name: 'x' })]);
+        const exported = await store.compliance!.exportAggregate('c1', 'customer');
+        expect(exported.integrity).toMatchObject({ algorithm: 'HMAC-SHA-256', mac: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        expect(await store.compliance!.verifyExport(structuredClone(exported))).toBe(true);
+
+        const changed = structuredClone(exported);
+        changed.events[0].payload.name = 'Someone else';
+        expect(await store.compliance!.verifyExport(changed)).toBe(false);
+        expect(await store.compliance!.verifyExport({ ...structuredClone(exported), events: exported.events.slice(1) })).toBe(false);
     });
 });

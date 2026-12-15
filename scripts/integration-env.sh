@@ -46,7 +46,15 @@ done
 
 if [[ -z "${POSTGREST_BIN:-}" ]]; then
   archive="postgrest-$POSTGREST_VERSION-linux-static-x86-64.tar.xz"
-  curl -fsSL "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST_VERSION/$archive" | tar -xJ -C "$WORKDIR"
+  curl -fsSL -o "$WORKDIR/$archive" "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST_VERSION/$archive"
+  # Verify the download before running it (C5 DEV-14); update the checksum together with POSTGREST_VERSION
+  if [[ "$POSTGREST_VERSION" == "v14.18" ]]; then
+    echo "98de1c0be7787aea5f5e11a25f303ea0077634d6fc1000b687bfa825fd27d299  $WORKDIR/$archive" | sha256sum -c --quiet - >&2
+  else
+    echo "No pinned checksum for PostgREST $POSTGREST_VERSION: set POSTGREST_BIN to a verified binary" >&2
+    exit 1
+  fi
+  tar -xJf "$WORKDIR/$archive" -C "$WORKDIR"
   POSTGREST_BIN="$WORKDIR/postgrest"
 fi
 

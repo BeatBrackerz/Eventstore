@@ -26,3 +26,13 @@ export function distinct(values: string[]): string[] {
 export function isLocalHost(host: string | undefined): boolean {
     return host !== undefined && (/^(localhost|127(\.\d+){3}|::1|\[::1\])$/i.test(host) || host.startsWith('/'));
 }
+
+/** JSON with sorted keys and without undefined values, so hashes do not depend on property order */
+export function canonicalJson(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+    if (value && typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        return `{${Object.keys(record).sort().filter(k => record[k] !== undefined).map(k => `${JSON.stringify(k)}:${canonicalJson(record[k])}`).join(',')}}`;
+    }
+    return JSON.stringify(value);
+}

@@ -111,14 +111,15 @@ export class KeyManager {
     }
 
     private async currentKey(scope: string, forceReason?: string): Promise<{ keyId: string; key: Uint8Array }> {
-        const latest = forceReason ? null : await this.options.keyStore.findLatest(scope);
-        if (latest && Date.now() - Date.parse(latest.createdAt) < this.rotationMs) {
+        const latest = await this.options.keyStore.findLatest(scope);
+        if (!forceReason && latest && Date.now() - Date.parse(latest.createdAt) < this.rotationMs) {
             const key = await this.keyForReading(latest.keyId);
             if (key) return { keyId: latest.keyId, key };
         }
 
+        // Strictly newer than the latest key, so findLatest picks it even within the same millisecond
         const key = randomBytes(32);
-        const stored: StoredDataKey = { keyId: randomId(), scope, wrappedKey: '', kekId: '', createdAt: new Date().toISOString() };
+        const stored: StoredDataKey = { keyId: randomId(), scope, wrappedKey: '', kekId: '', createdAt: new Date(Math.max(Date.now(), latest ? Date.parse(latest.createdAt) + 1 : 0)).toISOString() };
         const wrapped = await this.options.keyProvider.wrap(key, context(stored));
         stored.wrappedKey = wrapped.wrappedKey;
         stored.kekId = wrapped.keyId;

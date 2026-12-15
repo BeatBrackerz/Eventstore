@@ -70,6 +70,17 @@ describe.skipIf(!url && !required)('database roles and tenant RLS (PostgreSQL)',
         expect(await as('es_projector', `INSERT INTO public.es_keys (key_id, scope, wrapped_key, kek_id) VALUES (gen_random_uuid(), repeat('a', 64), 'w', 'k')`)).toMatch(/permission denied/);
     });
 
+    it('the audit trail is append-only for every role, even the table owner', async () => {
+        const insert = `INSERT INTO public.es_audit (at, action, outcome, entry) VALUES (now(), 'event.read', 'success', '{}')`;
+        await db.query(insert); // committed, so the row triggers below have a row to fire on
+        expect(await as('es_writer', insert)).toMatch(/^ok/);
+        expect(await as('es_writer', `DELETE FROM public.es_audit`)).toMatch(/permission denied|append-only/);
+        expect(await as('postgres', `UPDATE public.es_audit SET outcome = 'failure'`)).toMatch(/append-only/);
+        expect(await as('postgres', `TRUNCATE public.es_audit`)).toMatch(/append-only/);
+        expect(await as('es_writer', `INSERT INTO es_audit (at, action, outcome, entry) VALUES (now(), 'x', 'success', '{}')`)).toMatch(/^ok/);
+        expect(await as('es_writer', `DELETE FROM es_audit`)).toMatch(/permission denied/);
+    });
+
     it('es_admin may destroy and re-wrap keys', async () => {
         expect(await as('es_admin', `DELETE FROM public.es_keys`)).toMatch(/^ok/);
         expect(await as('es_admin', `UPDATE public.es_keys SET kek_id = 'x'`)).toMatch(/^ok/);

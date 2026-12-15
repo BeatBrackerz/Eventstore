@@ -1,4 +1,5 @@
 import type {EventRecord} from "../../domain/index.js";
+import type {AuditEntry, AuditQuery} from "../outbound/IAuditSink.js";
 
 /** Result of {@link ICompliance.verifyAggregate} */
 export interface VerificationResult {
@@ -22,6 +23,22 @@ export interface ErasureProof {
     cachesCleared: boolean;
 }
 
+/** Portable export of an aggregate (PI-01), with a MAC that `verifyExport` checks */
+export interface AggregateExport {
+    aggregateType: string;
+    aggregateId: string;
+    exportedAt: string;
+    events: EventRecord[];
+    integrity: { algorithm: 'HMAC-SHA-256'; keyId: string; mac: string };
+}
+
+/** Result of `verifyAuditTrail` */
+export interface AuditTrailVerification {
+    entries: number;
+    /** Index of the first entry that breaks the hash chain, -1 if the chain is intact */
+    brokenAt: number;
+}
+
 /**
  * Inbound port: Compliance operations (`eventStore.compliance`, BSI C5 mode)
  */
@@ -41,7 +58,13 @@ export interface ICompliance {
     /** Decrypt and verify every event and snapshot of an aggregate */
     verifyAggregate(aggregateId: string, aggregateType: string): Promise<VerificationResult>;
     /** All events of an aggregate, decrypted, in a portable JSON structure */
-    exportAggregate(aggregateId: string, aggregateType: string): Promise<{ aggregateType: string; aggregateId: string; exportedAt: string; events: EventRecord[] }>;
+    exportAggregate(aggregateId: string, aggregateType: string): Promise<AggregateExport>;
+    /** Whether an export is unchanged (its MAC verifies) */
+    verifyExport(exported: AggregateExport): Promise<boolean>;
+    /** Audit entries, oldest first – with tenant separation only those of the caller's tenant (PSS-04) */
+    queryAudit(filter?: AuditQuery): Promise<AuditEntry[]>;
+    /** Verify the hash chain of the whole audit trail (HashChainedAuditSink over a sink with `query`) */
+    verifyAuditTrail(): Promise<AuditTrailVerification>;
     /** Hashed form of a scope, as stored in the key store and the audit trail */
     hashScope(scope: string): string;
 }

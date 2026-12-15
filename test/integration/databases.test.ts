@@ -15,6 +15,7 @@ import {
     ensureSqlSchema,
     type SqlExecutor,
     SqlEventRepository,
+    SqlAuditSink,
     SqlKeyStore,
     SqlReadModelStore,
     SqlSequenceRepository,
@@ -25,7 +26,7 @@ const env = process.env;
 const required = env.EVENTSTORE_IT_DATABASES_REQUIRED === 'true';
 const when = <T>(value: string | undefined, setup: (value: string) => Promise<T>) => value || required ? () => setup(value!) : undefined;
 
-const DROP = ['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys', 'es_it_orders'];
+const DROP = ['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys', 'es_audit', 'es_it_orders'];
 
 async function sqlBackend(executor: SqlExecutor, ordersDdl: string, close: () => Promise<void>): Promise<Backend> {
     for (const table of DROP) await executor.query(`DROP TABLE IF EXISTS ${table}`);
@@ -38,6 +39,7 @@ async function sqlBackend(executor: SqlExecutor, ordersDdl: string, close: () =>
         snapshotRepository: new SqlSnapshotRepository(executor),
         readModelStore: new SqlReadModelStore(executor),
         keyStore: new SqlKeyStore(executor),
+        auditSink: new SqlAuditSink(executor),
         close,
     };
 }

@@ -67,6 +67,8 @@ export interface ComplianceConfig {
      * By default the C5 mode refuses to start when an adapter reports plaintext or unverified TLS (CRY-04, COS-08).
      */
     allowInsecureTransport?: boolean;
+    /** Called when writing the audit trail fails (the operation fails too): alert on it (OPS-17) */
+    onAuditFailure?: (error: unknown, entry: AuditEntry) => void;
     /** Allow LocalKeyProvider (key encryption key in process memory) – development and tests only; audited as `config.warning` */
     allowLocalKeys?: boolean;
 }
@@ -161,7 +163,7 @@ export class ComplianceRuntime {
         return tenant === undefined ? undefined : sha256Hex(`es-tenant:${tenant}`);
     }
 
-    private requireTenant(action: string): string {
+    requireTenant(action: string): string {
         const tenant = this.config.tenant?.();
         if (!tenant) throw new EventStoreError(`Access denied: ${action} needs a tenant (compliance.tenant)`);
         return tenant;
@@ -186,11 +188,22 @@ export class ComplianceRuntime {
     async audit(entry: Omit<AuditEntry, 'at'>): Promise<void> {
         const actor = entry.actor ?? this.config.actor?.();
         const tenant = this.config.tenant?.();
-        for (const detail of this.warnings.splice(0)) {
-            await this.config.audit.record({ at: new Date().toISOString(), action: 'config.warning', outcome: 'success', detail });
+        while (this.warnings.length > 0) {
+            await this.write({ at: new Date().toISOString(), action: 'config.warning', outcome: 'success', detail: this.warnings[0] });
+            this.warnings.shift();
         }
-        // Fail closed: an action that cannot be recorded is reported as failed
-        await this.config.audit.record({ at: new Date().toISOString(), ...entry, ...(actor ? { actor } : {}), ...(tenant ? { tenant } : {}) });
+        await this.write({ at: new Date().toISOString(), ...entry, ...(actor ? { actor } : {}), ...(tenant ? { tenant } : {}) });
+    }
+
+    /** Fail closed: an action that cannot be recorded is reported as failed */
+    private async write(entry: AuditEntry): Promise<void> {
+        try {
+            await this.config.audit.record(entry);
+        } catch (err) {
+            logError(this.logging, 'writing the audit trail failed', err, { action: entry.action });
+            this.config.onAuditFailure?.(err, entry);
+            throw new EventStoreError(`Audit trail unavailable: ${entry.action} not recorded`, err);
+        }
     }
 
     auditsReads(kind: 'aggregate' | 'log'): boolean {

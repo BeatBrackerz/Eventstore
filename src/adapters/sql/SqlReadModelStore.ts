@@ -185,7 +185,7 @@ interface CheckpointRow {
     position: unknown;
 }
 
-const SYSTEM_TABLES = new Set(['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys']);
+const SYSTEM_TABLES = new Set(['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys', 'es_audit']);
 const OPERATORS: Record<string, string> = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
 
 function toCheckpoint(row: CheckpointRow): ProjectionCheckpoint {

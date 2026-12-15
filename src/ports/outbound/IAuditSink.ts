@@ -26,6 +26,22 @@ export interface AuditEntry {
 /**
  * Port: Audit Sink (e.g. a SIEM, a log pipeline or an append-only table)
  */
+/** Selection of audit entries (`IAuditSink.query`), oldest first */
+export interface AuditQuery {
+    tenant?: string;
+    aggregate?: { type: string; id: string };
+    action?: AuditEntry['action'];
+    from?: string; // ISO timestamp, inclusive
+    to?: string; // ISO timestamp, exclusive
+    limit?: number;
+    /** Continue after this entry (its `hash`, or its position for sinks without a chain) */
+    after?: string;
+}
+
 export interface IAuditSink extends ITransportAware {
     record(entry: AuditEntry): void | Promise<void>;
+    /** Optional: read entries back (customer access to their audit trail, PSS-04; chain verification) */
+    query?(filter: AuditQuery): Promise<AuditEntry[]>;
+    /** Optional: hash of the newest stored entry, so a hash chain continues across restarts (OPS-14) */
+    lastHash?(): Promise<string | undefined>;
 }
