@@ -1,22 +1,22 @@
-# C5-Audit — @beatbrackerz/eventstore · Stand 2026-12-15 · Commit 0989a07
+# C5 Audit — @beatbrackerz/eventstore · As of 2026-12-15 · Commit 0989a07
 
-Gap-Analyse gegen BSI C5:2020. Jede Aussage „umgesetzt“ ist mit einer Fundstelle `pfad:zeile` belegt. Was sich im Repo nicht belegen lässt, gilt als *nicht nachgewiesen*. Kriterien werden nur mit ID und Titel referenziert, nicht zitiert. Maßnahmen: [C5-TODO.md](C5-TODO.md), Meilensteine: [C5-ROADMAP.md](C5-ROADMAP.md), technische Beschreibung des Compliance-Modus: [../docs/C5.md](../docs/C5.md).
+Gap analysis against BSI C5:2025. Every statement "implemented" is backed by a reference `path:line`. Anything that cannot be evidenced in the repo is considered *not evidenced*. Criteria are referenced only by ID and title, not quoted. Measures: [C5-TODO.md](C5-TODO.md), milestones: [C5-ROADMAP.md](C5-ROADMAP.md), technical description of the compliance mode: [../docs/C5.md](../docs/C5.md).
 
 ## Scoping
 
-| Feld | Wert |
+| Field | Value |
 |---|---|
-| Cloud-Dienst | Keiner im Repo. Geprüft wird die Bibliothek `@beatbrackerz/eventstore` als **Komponente** von Cloud-Diensten, die mit ihr Cloud-Kundendaten speichern und verarbeiten. |
-| Servicemodell | Annahme: **SaaS** des Betreibers (die Bibliothek läuft im Backend des Dienstes) |
-| Geprüfte Repos | `beatbrackerz/eventstore` (Branch `feat/serene-heisenberg-jih3iw`, PR #6) |
-| Zielniveau | Basiskriterien vollständig, Zusatzkriterien (AS/AC) als Ausbaustufe |
-| Betriebsmodell | Nicht im Repo festgelegt: Supabase oder eigene Datenbanken (PostgreSQL, MySQL, SQLite, SQL Server, MongoDB, DynamoDB, Firestore, Redis, CouchDB); KMS bei AWS/Azure/Google/Vault → Subservice-Organisationen des Betreibers |
-| Angestrebte Testierung | Annahme: Typ 1, danach Typ 2 (Beobachtungszeitraum 6–12 Monate); Termin offen |
-| Annahmen | (1) Das Repo ist Evidenzquelle für die Komponente, nicht für den Dienst. (2) Organisatorische Domänen (OIS, HR, BCM, PS, COM, SSO, INQ, GC) liegen beim Betreiber. (3) Die Bewertung gilt für den aktivierten Compliance-Modus `compliance: { mode: 'c5' }`; ohne ihn werden Cloud-Kundendaten im Klartext gespeichert. (4) Branch-Protection konnte nicht ausgelesen werden (HTTP 403) und gilt als nicht nachgewiesen. |
+| Cloud service | None in the repo. The library `@beatbrackerz/eventstore` is audited as a **component** of cloud services that use it to store and process cloud customer data. |
+| Service model | Assumption: **SaaS** of the operator (the library runs in the backend of the service) |
+| Audited repos | `beatbrackerz/eventstore` (branch `feat/serene-heisenberg-jih3iw`, PR #6) |
+| Target level | Basic criteria in full, additional criteria (AS/AC) as an extension stage |
+| Operating model | Not defined in the repo: Supabase or own databases (PostgreSQL, MySQL, SQLite, SQL Server, MongoDB, DynamoDB, Firestore, Redis, CouchDB); KMS at AWS/Azure/Google/Vault → subservice organisations of the operator |
+| Intended attestation | Assumption: Type 1, then Type 2 (observation period 6–12 months); date open |
+| Assumptions | (1) The repo is a source of evidence for the component, not for the service. (2) Organisational domains (OIS, HR, BCM, PS, COM, SSO, INQ, GC) lie with the operator. (3) The assessment applies to the enabled compliance mode `compliance: { mode: 'c5' }`; without it, cloud customer data is stored in plaintext. (4) Branch protection could not be read (HTTP 403) and is considered not evidenced. |
 
-## Gesamtbild
+## Overview
 
-| Domäne | Kriterien im Scope | 🟢 | 🟡 | 🔴 | n/a | Typ-2-fähig |
+| Domain | Criteria in scope | 🟢 | 🟡 | 🔴 | n/a | Type 2 ready |
 |---|---|---|---|---|---|---|
 | DEV | 12 | 3 | 3 | 6 | 2 | 3 |
 | OPS | 11 | 0 | 8 | 3 | 13 | 0 |
@@ -27,288 +27,288 @@ Gap-Analyse gegen BSI C5:2020. Jede Aussage „umgesetzt“ ist mit einer Fundst
 | PI | 2 | 0 | 2 | 0 | 1 | 0 |
 | AM | 2 | 0 | 1 | 1 | – | 0 |
 | SIM | 1 | 0 | 0 | 1 | – | 0 |
-| **Summe** | **53** | **3** | **33** | **17** | **38** | **3** |
+| **Total** | **53** | **3** | **33** | **17** | **38** | **3** |
 
-Gezählt wird je Kriterium: Zusammengefasste Befunde wie CRY-09/10 oder OPS-30/31 zählen doppelt, CRY-01 (AC) zählt als eigenes Kriterium. Ampel: 🟢 Reifegrad 3 und E2 · 🟡 Reifegrad 2 oder E ≤ 1 · 🔴 Reifegrad ≤ 1. Die hohe Zahl 🟡 rührt überwiegend von **E1**: Die Kontrollen sind umgesetzt und getestet, aber ihre Nachweise fallen beim Betreiber an oder werden nicht ≥ 12 Monate aufbewahrt.
+Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 count twice, CRY-01 (AC) counts as a criterion of its own. Traffic light: 🟢 maturity 3 and E2 · 🟡 maturity 2 or E ≤ 1 · 🔴 maturity ≤ 1. The high number of 🟡 is mostly due to **E1**: the controls are implemented and tested, but their evidence arises at the operator or is not retained for ≥ 12 months.
 
-**Top-5-Risiken**
-1. **PI-03 (KRITISCH):** Crypto-Shredding erreicht keine Read Models. Projektionen schreiben entschlüsselte Cloud-Kundendaten, die nach `shred()` bestehen bleiben.
-2. **IAM-06 (KRITISCH):** Die Dokumentation empfiehlt den Supabase-`service_role`-Key, der RLS umgeht. Es fehlen Datenbankrollen mit minimalen Rechten.
-3. **OPS-30/31 (KRITISCH):** Kein Mandantenkonzept und keine Negativtests für Mandantentrennung. Die Trennung über `keyScope` ist möglich, aber weder erzwungen noch nachgewiesen.
-4. **CRY-09/10 (KRITISCH):** `LocalKeyProvider` (KEK im Prozessspeicher) lässt sich im C5-Modus produktiv einsetzen, ohne dass etwas warnt oder blockiert.
-5. **DEV-03/10/13:** Änderungs- und Freigabegates sind nicht nachgewiesen (kein PR-Template, Branch-Protection nicht belegbar, Release ohne Freigabe), und es gibt keine SBOM.
+**Top 5 risks**
+1. **PI-03 (CRITICAL):** Crypto-shredding does not reach read models. Projections write decrypted cloud customer data that persists after `shred()`.
+2. **IAM-06 (CRITICAL):** The documentation recommends the Supabase `service_role` key, which bypasses RLS. Database roles with least privilege are missing.
+3. **OPS-30/31 (CRITICAL):** No tenant concept and no negative tests for tenant separation. Separation via `keyScope` is possible, but neither enforced nor evidenced.
+4. **CRY-09/10 (CRITICAL):** `LocalKeyProvider` (KEK in process memory) can be used in production in C5 mode without anything warning or blocking.
+5. **DEV-03/10/13:** Change and approval gates are not evidenced (no PR template, branch protection not verifiable, release without approval), and there is no SBOM.
 
-## Befunde je Domäne
+## Findings by domain
 
-### DEV — Entwicklung
+### DEV — Development
 
-#### DEV-01 · Richtlinien Entwicklung/Beschaffung — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:** Es gibt eine Sicherheitsrichtlinie mit Meldeweg (`SECURITY.md:7`) und Beitragsregeln (`CONTRIBUTING.md`). TypeScript läuft im strikten Modus (`tsconfig.base.json`, `"strict": true`). Ein Linter oder Secure-Coding-Standard läuft nicht in der CI (`.github/workflows/ci.yml:40-47`: Typecheck, Build, Tests).
-- **Soll (C5):** Dokumentierte Entwicklungsrichtlinie mit Secure-Coding-Standards, technisch durchgesetzt.
-- **Lücke:** Es gibt keinen Secure-Coding-Standard und kein Linter-Gate.
-- **Maßnahme:** → [T-008](C5-TODO.md#t-008)
+#### DEV-01 · Policies for development/procurement — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:** There is a security policy with a reporting channel (`SECURITY.md:7`) and contribution rules (`CONTRIBUTING.md`). TypeScript runs in strict mode (`tsconfig.base.json`, `"strict": true`). No linter or secure coding standard runs in CI (`.github/workflows/ci.yml:40-47`: typecheck, build, tests).
+- **Target (C5):** Documented development policy with secure coding standards, technically enforced.
+- **Gap:** There is no secure coding standard and no linter gate.
+- **Measure:** → [T-008](C5-TODO.md#t-008)
 
-#### DEV-03 · Richtlinien Änderungen — 🔴 Reifegrad 1 / E0 · HOCH
-- **Ist:** Änderungen laufen über Pull Requests (Merge-Commits, z. B. PR #5). Es gibt kein PR-Template und keine `CODEOWNERS`. Branch-Protection und Rulesets waren nicht auslesbar (API: HTTP 403).
-- **Lücke:** Ein dokumentiertes Änderungsverfahren (Kategorien, Testpflicht, Freigabe, Notfall) fehlt. Ob ein Direkt-Push auf `main` verhindert wird, ist nicht nachgewiesen.
-- **Maßnahme:** → [T-005](C5-TODO.md#t-005)
+#### DEV-03 · Policies for changes — 🔴 Maturity 1 / E0 · HIGH
+- **Current state:** Changes go through pull requests (merge commits, e.g. PR #5). There is no PR template and no `CODEOWNERS`. Branch protection and rulesets could not be read (API: HTTP 403).
+- **Gap:** A documented change procedure (categories, mandatory testing, approval, emergency) is missing. Whether a direct push to `main` is prevented is not evidenced.
+- **Measure:** → [T-005](C5-TODO.md#t-005)
 
-#### DEV-05 · Designdokumentation Sicherheitsfunktionen — 🟢 Reifegrad 3 / E2 · HOCH
-- **Ist:** Die Verschlüsselung, Integritätsbindung, Schlüssel-Lebenszyklus, Crypto-Shredding, Audit und das Fail-closed-Verhalten sind mit Ein-/Ausgaben und Fehlerfällen beschrieben (`docs/C5.md`, Abschnitt „Technische Umsetzung“). Die SQL-Rechtevergabe ist im Code kommentiert (`sql/eventstore.sql:489`). Alles ist versioniert in git.
+#### DEV-05 · Design documentation of security functions — 🟢 Maturity 3 / E2 · HIGH
+- **Current state:** Encryption, integrity binding, key lifecycle, crypto-shredding, audit and fail-closed behaviour are described with inputs/outputs and error cases (`docs/C5.md`, section "Technical implementation"). The SQL privilege grants are commented in the code (`sql/eventstore.sql:489`). Everything is versioned in git.
 
-#### DEV-06 · Risikobeurteilung Änderungen — 🔴 Reifegrad 0 / E0 · HOCH
-- **Ist:** Es gibt keinen Risiko- oder Impact-Abschnitt für Änderungen und keinen Rollback-Plan im PR-Prozess.
-- **Maßnahme:** → [T-005](C5-TODO.md#t-005)
+#### DEV-06 · Risk assessment of changes — 🔴 Maturity 0 / E0 · HIGH
+- **Current state:** There is no risk or impact section for changes and no rollback plan in the PR process.
+- **Measure:** → [T-005](C5-TODO.md#t-005)
 
-#### DEV-07 · Testen von Änderungen — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Die CI läuft bei jedem PR (`.github/workflows/ci.yml:3-7`) mit Unit-Tests auf Node 22/24/26 (`ci.yml:19`), Integrationstests (`ci.yml:49`) und Datenbanktests gegen 8 echte Datenbanken (`ci.yml:105`). Die Sicherheitsfunktionen haben eigene Tests inklusive Fehlerfällen: Fail-closed (`test/unit/Compliance.test.ts:54`), Manipulation und Verschiebung von Chiffretext (`:91`), Crypto-Shredding (`:109`), KEK-Rotation (`:143`), Injection-Abwehr (`test/backends/sqlite.test.ts:42`), Fail-closed-Filter (`test/unit/ReadModelStores.test.ts`). Der C5-Modus läuft gegen jede Datenbank (`test/support/contract.ts:184`).
-- **Lücke:** Es gibt kein SAST. Ob die Checks als Required Status Checks konfiguriert sind, ist nicht nachgewiesen. Die Logs der Actions werden standardmäßig nur 90 Tage aufbewahrt, für Typ 2 sind ≥ 12 Monate nötig.
-- **Maßnahme:** → [T-007](C5-TODO.md#t-007), [T-012](C5-TODO.md#t-012)
+#### DEV-07 · Testing of changes — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** CI runs on every PR (`.github/workflows/ci.yml:3-7`) with unit tests on Node 22/24/26 (`ci.yml:19`), integration tests (`ci.yml:49`) and database tests against 8 real databases (`ci.yml:105`). The security functions have their own tests including error cases: fail-closed (`test/unit/Compliance.test.ts:54`), tampering with and relocation of ciphertext (`:91`), crypto-shredding (`:109`), KEK rotation (`:143`), injection defence (`test/backends/sqlite.test.ts:42`), fail-closed filters (`test/unit/ReadModelStores.test.ts`). C5 mode runs against every database (`test/support/contract.ts:184`).
+- **Gap:** There is no SAST. Whether the checks are configured as required status checks is not evidenced. Actions logs are retained for only 90 days by default; Type 2 requires ≥ 12 months.
+- **Measure:** → [T-007](C5-TODO.md#t-007), [T-012](C5-TODO.md#t-012)
 
-#### DEV-08 · Protokollierung Änderungen — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Die git-Historie und der automatisch erzeugte `CHANGELOG.md` per semantic-release (`package.json:63`, Konfiguration `package.json:108-140`) machen Releases auf Commits zurückführbar.
-- **Lücke:** Commits sind überwiegend unsigniert (`git log --format=%G?`: 4 von 5 `N`). Es gibt keine Build-Provenienz für das veröffentlichte Paket.
-- **Maßnahme:** → [T-005](C5-TODO.md#t-005), [T-010](C5-TODO.md#t-010)
+#### DEV-08 · Logging of changes — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** The git history and the `CHANGELOG.md` generated automatically by semantic-release (`package.json:63`, configuration `package.json:108-140`) make releases traceable to commits.
+- **Gap:** Commits are mostly unsigned (`git log --format=%G?`: 4 of 5 `N`). There is no build provenance for the published package.
+- **Measure:** → [T-005](C5-TODO.md#t-005), [T-010](C5-TODO.md#t-010)
 
-#### DEV-09 · Versionskontrolle — 🟢 Reifegrad 3 / E2 · HOCH
-- **Ist:** Code, SQL-Schema (`sql/eventstore.sql`), CI-Konfiguration (`.github/workflows/`) und Abhängigkeiten (`package-lock.json`) sind versioniert. Releases werden per semantic-release versioniert und getaggt (`package.json:112`, `tagFormat`).
+#### DEV-09 · Version control — 🟢 Maturity 3 / E2 · HIGH
+- **Current state:** Code, SQL schema (`sql/eventstore.sql`), CI configuration (`.github/workflows/`) and dependencies (`package-lock.json`) are versioned. Releases are versioned and tagged via semantic-release (`package.json:112`, `tagFormat`).
 
-#### DEV-10 · Freigaben Produktion — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:** Jeder Push auf `main` veröffentlicht automatisch ein Paket (`.github/workflows/publish.yml:3-6`). Der Job hat minimale Rechte (`publish.yml:8`, `publish.yml:18`), aber kein `environment` mit erforderlichen Reviewern.
-- **Lücke:** Vor der Veröffentlichung gibt es kein Freigabegate.
-- **Maßnahme:** → [T-006](C5-TODO.md#t-006)
+#### DEV-10 · Approvals for production — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:** Every push to `main` automatically publishes a package (`.github/workflows/publish.yml:3-6`). The job has minimal permissions (`publish.yml:8`, `publish.yml:18`), but no `environment` with required reviewers.
+- **Gap:** There is no approval gate before publication.
+- **Measure:** → [T-006](C5-TODO.md#t-006)
 
-#### DEV-12 · Trennung der Umgebungen — 🟢 Reifegrad 3 / E2 · HOCH
-- **Ist:** Die CI nutzt nur flüchtige Testdatenbanken mit Test-Zugangsdaten (`ci.yml:109-161`). Der Release-Job nutzt nur den kurzlebigen `GITHUB_TOKEN` (`publish.yml:41-55`). Im Repo liegen keine Produktions-Secrets (`.npmrc` enthält nur die Registry).
+#### DEV-12 · Separation of environments — 🟢 Maturity 3 / E2 · HIGH
+- **Current state:** CI uses only ephemeral test databases with test credentials (`ci.yml:109-161`). The release job uses only the short-lived `GITHUB_TOKEN` (`publish.yml:41-55`). There are no production secrets in the repo (`.npmrc` contains only the registry).
 
-#### DEV-13 · Transparenz Softwarekomponenten (SBOM) — 🔴 Reifegrad 0 / E0 · HOCH
-- **Ist:** Es wird keine SBOM erzeugt oder archiviert. Als Inventar dient einzig `package-lock.json`.
-- **Maßnahme:** → [T-009](C5-TODO.md#t-009)
+#### DEV-13 · Transparency of software components (SBOM) — 🔴 Maturity 0 / E0 · HIGH
+- **Current state:** No SBOM is generated or archived. The only inventory is `package-lock.json`.
+- **Measure:** → [T-009](C5-TODO.md#t-009)
 
-#### DEV-14 · Hardware/Software Dritter — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:**
-  - Es gibt ein Lockfile, und `npm ci --ignore-scripts` verhindert Install-Skripte von Abhängigkeiten (`ci.yml:35`, `publish.yml:41`).
-  - Dependabot ist für npm und Actions eingerichtet (`.github/dependabot.yml:3`, `:17`).
-  - Die Treiber sind keine Abhängigkeiten der Bibliothek, sondern werden über `*Like`-Interfaces eingebunden.
-- **Lücke:**
-  - Actions sind auf Tags gepinnt statt auf SHAs (`ci.yml:23`).
-  - Die CI-Container laufen auf Tags ohne Digest (`ci.yml:55`, `ci.yml:111-147`).
-  - Der PostgREST-Download wird nicht per Prüfsumme verifiziert (`scripts/integration-env.sh:49`).
-- **Maßnahme:** → [T-011](C5-TODO.md#t-011)
+#### DEV-14 · Third-party hardware/software — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:**
+  - There is a lockfile, and `npm ci --ignore-scripts` prevents install scripts of dependencies (`ci.yml:35`, `publish.yml:41`).
+  - Dependabot is set up for npm and Actions (`.github/dependabot.yml:3`, `:17`).
+  - The drivers are not dependencies of the library but are integrated via `*Like` interfaces.
+- **Gap:**
+  - Actions are pinned to tags instead of SHAs (`ci.yml:23`).
+  - The CI containers run on tags without digest (`ci.yml:55`, `ci.yml:111-147`).
+  - The PostgREST download is not verified by checksum (`scripts/integration-env.sh:49`).
+- **Measure:** → [T-011](C5-TODO.md#t-011)
 
-#### DEV-15 · Ausnahmen Änderungsmanagement — 🔴 Reifegrad 0 / E0 · HOCH
-- **Ist:** Es gibt kein dokumentiertes Hotfix- oder Notfallverfahren mit Nachgenehmigung.
-- **Maßnahme:** → [T-005](C5-TODO.md#t-005)
+#### DEV-15 · Exceptions in change management — 🔴 Maturity 0 / E0 · HIGH
+- **Current state:** There is no documented hotfix or emergency procedure with retrospective approval.
+- **Measure:** → [T-005](C5-TODO.md#t-005)
 
-### OPS — Betrieb
+### OPS — Operations
 
-#### OPS-10 · Richtlinien Protokollierung — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Ein Audit-Konzept mit festen Aktionen ist definiert (`src/ports/IAuditSink.ts`). Das Fail-closed-Verhalten beim Protokollieren steht in `src/app/compliance/Compliance.ts:123`.
-- **Lücke:** Die Bibliothek schreibt Fehler direkt mit `console.error`, darunter `src/adapters/RedisCacheService.ts:42` und `src/app/ProjectionEngine.ts:134`. Es gibt keinen konfigurierbaren Logger und keine Redaktion.
-- **Maßnahme:** → [T-014](C5-TODO.md#t-014)
+#### OPS-10 · Policies for logging — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** An audit concept with fixed actions is defined (`src/ports/IAuditSink.ts`). The fail-closed behaviour when logging is in `src/app/compliance/Compliance.ts:123`.
+- **Gap:** The library writes errors directly with `console.error`, including `src/adapters/RedisCacheService.ts:42` and `src/app/ProjectionEngine.ts:134`. There is no configurable logger and no redaction.
+- **Measure:** → [T-014](C5-TODO.md#t-014)
 
-#### OPS-11 · Abgeleitete Daten / Kontodaten — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Audit-Einträge enthalten keine Inhalte, der Scope steht nur als SHA-256-Hash darin (`src/app/compliance/KeyManager.ts:56`). Ein Test stellt sicher, dass keine Klartextdaten im Audit landen (`test/unit/Compliance.test.ts`, „stores payload and metadata only encrypted“).
-- **Lücke:** Fehlermeldungen können Werte von Cloud-Kundendaten in Logs tragen. So reicht `src/adapters/ElasticsearchReadModelStore.ts:154` den Elasticsearch-Fehler als JSON weiter, und der kann Feldwerte zitieren. Auch Projektionsfehler werden ungefiltert geloggt (`ProjectionEngine.ts:134`).
-- **Maßnahme:** → [T-014](C5-TODO.md#t-014)
+#### OPS-11 · Derived data / account data — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** Audit entries contain no content; the scope appears only as a SHA-256 hash (`src/app/compliance/KeyManager.ts:56`). A test ensures that no plaintext data ends up in the audit (`test/unit/Compliance.test.ts`, "stores payload and metadata only encrypted").
+- **Gap:** Error messages can carry values of cloud customer data into logs. For example, `src/adapters/ElasticsearchReadModelStore.ts:154` passes on the Elasticsearch error as JSON, which can quote field values. Projection errors are also logged unfiltered (`ProjectionEngine.ts:134`).
+- **Measure:** → [T-014](C5-TODO.md#t-014)
 
-#### OPS-13 · SIEM — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** `JsonLinesAuditSink` gibt JSON Lines für Log-Shipper und SIEM aus (`src/adapters/audit/AuditSinks.ts:8`). Korrelation und Alarmierung liegen beim Betreiber.
+#### OPS-13 · SIEM — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** `JsonLinesAuditSink` outputs JSON Lines for log shippers and SIEM (`src/adapters/audit/AuditSinks.ts:8`). Correlation and alerting lie with the operator.
 
-#### OPS-14 · Aufbewahrung/Schutz der Protokolldaten — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:**
-  - `HashChainedAuditSink` verkettet die Einträge per SHA-256 (`AuditSinks.ts:32`), `verifyAuditChain` prüft die Kette (`AuditSinks.ts:67`). Ein Test belegt die Erkennung von Änderung, Entfernung und Umsortierung (`test/unit/Compliance.test.ts`, „HashChainedAuditSink“).
-  - Events sind in der Datenbank unveränderlich, sofern der Betreiber `es_protect_events()` aufruft (`sql/eventstore.sql:1061`).
-  - `es_enable_audit()` richtet pgaudit ein (`sql/eventstore.sql:1103`).
-- **Lücke:** Der letzte Hash der Kette wird nicht persistiert, nach einem Neustart beginnt eine neue Kette. Es gibt keine Vorlage für eine geplante Prüfung der Kette.
-- **Maßnahme:** → [T-015](C5-TODO.md#t-015)
+#### OPS-14 · Retention/protection of logging data — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:**
+  - `HashChainedAuditSink` chains the entries via SHA-256 (`AuditSinks.ts:32`), `verifyAuditChain` verifies the chain (`AuditSinks.ts:67`). A test evidences detection of modification, removal and reordering (`test/unit/Compliance.test.ts`, "HashChainedAuditSink").
+  - Events are immutable in the database, provided the operator calls `es_protect_events()` (`sql/eventstore.sql:1061`).
+  - `es_enable_audit()` sets up pgaudit (`sql/eventstore.sql:1103`).
+- **Gap:** The last hash of the chain is not persisted; after a restart a new chain begins. There is no template for a scheduled verification of the chain.
+- **Measure:** → [T-015](C5-TODO.md#t-015)
 
-#### OPS-15 · Zurechenbarkeit — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:**
-  - Jeder Audit-Eintrag trägt den `actor`, der konfigurierbar ist (`src/app/compliance/Compliance.ts:122`, Option `actor`).
-  - Jedes Event trägt `created_by` im Klartext (`src/domain/event.ts:28`). Es ist an den Chiffretext gebunden (Associated Data, `Compliance.ts:461`).
-  - Der Nachweis fällt beim Betreiber an, nämlich in seiner Audit-Senke.
+#### OPS-15 · Accountability — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:**
+  - Every audit entry carries the `actor`, which is configurable (`src/app/compliance/Compliance.ts:122`, option `actor`).
+  - Every event carries `created_by` in plaintext (`src/domain/event.ts:28`). It is bound to the ciphertext (associated data, `Compliance.ts:461`).
+  - The evidence arises at the operator, namely in their audit sink.
 
-#### OPS-17 · Verfügbarkeit Überwachungssoftware — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Fällt die Audit-Senke aus, schlägt die Operation fehl (Fail-closed, `Compliance.ts:123`). Es gibt also keine unprotokollierten Aktionen. Ein Heartbeat oder eine Metrik zum Ausfall gibt es nicht.
-- **Maßnahme:** → [T-015](C5-TODO.md#t-015)
+#### OPS-17 · Availability of monitoring software — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** If the audit sink fails, the operation fails (fail-closed, `Compliance.ts:123`). There are therefore no unlogged actions. There is no heartbeat or metric for the outage.
+- **Measure:** → [T-015](C5-TODO.md#t-015)
 
-#### OPS-18 · Umgang mit Schwachstellen — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:**
-  - Ein Meldeweg über GitHub Security Advisories ist beschrieben (`SECURITY.md:7`).
-  - Die Unterstützung der Versionen ist geregelt (`SECURITY.md:3`).
-  - Akzeptierte Advisories sind dokumentiert (`SECURITY.md:23`).
-- **Lücke:** Es gibt keine Schweregrade nach CVSS mit Behebungsfristen und keine Nachverfolgung.
-- **Maßnahme:** → [T-013](C5-TODO.md#t-013)
+#### OPS-18 · Handling of vulnerabilities — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:**
+  - A reporting channel via GitHub Security Advisories is described (`SECURITY.md:7`).
+  - Support of versions is defined (`SECURITY.md:3`).
+  - Accepted advisories are documented (`SECURITY.md:23`).
+- **Gap:** There are no CVSS-based severity levels with remediation deadlines and no tracking.
+- **Measure:** → [T-013](C5-TODO.md#t-013)
 
-#### OPS-25 · Schwachstellenscans — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** `npm audit --omit=dev --audit-level=moderate` läuft als blockierender CI-Schritt (`ci.yml:38`). Dependabot prüft Abhängigkeiten (`.github/dependabot.yml`).
-- **Lücke:** Es gibt kein SAST und keinen Secret-Scan im Repo. Ob GitHub Secret Scanning aktiv ist, ist nicht nachgewiesen.
-- **Maßnahme:** → [T-007](C5-TODO.md#t-007)
+#### OPS-25 · Vulnerability scans — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** `npm audit --omit=dev --audit-level=moderate` runs as a blocking CI step (`ci.yml:38`). Dependabot checks dependencies (`.github/dependabot.yml`).
+- **Gap:** There is no SAST and no secret scan in the repo. Whether GitHub Secret Scanning is active is not evidenced.
+- **Measure:** → [T-007](C5-TODO.md#t-007)
 
-#### OPS-29 · Extern bezogene Komponenten — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Das Node.js-Minimum steht in `package.json` (`engines.node >= 22`). Die CI testet alle drei unterstützten Major-Versionen (`ci.yml:19`). Dependabot aktualisiert die Abhängigkeiten.
-- **Lücke:** Ein EOL-Tracking für die unterstützten Datenbank- und Treiberversionen ist nicht dokumentiert. → [T-013](C5-TODO.md#t-013)
+#### OPS-29 · Externally sourced components — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** The Node.js minimum is in `package.json` (`engines.node >= 22`). CI tests all three supported major versions (`ci.yml:19`). Dependabot updates the dependencies.
+- **Gap:** EOL tracking for the supported database and driver versions is not documented. → [T-013](C5-TODO.md#t-013)
 
-#### OPS-30/31 · Trennung von Datensätzen — 🔴 Reifegrad 1 / E0 · KRITISCH
-- **Ist:**
-  - Die Bibliothek kennt keine Mandanten.
-  - Kryptographische Trennung ist über `keyScope` möglich (`Compliance.ts`, Option `keyScope`). Die Durchsetzung auf Datenbankebene obliegt dem Betreiber (RLS-Warnung: `sql/eventstore.sql:1525`; RLS bei Neuinstallation: `sql/eventstore.sql:83`).
-- **Lücke:** Es gibt kein mandantenfähiges Preset und keine Negativtests, die einen mandantenübergreifenden Zugriff prüfen.
-- **Maßnahme:** → [T-004](C5-TODO.md#t-004)
+#### OPS-30/31 · Separation of datasets — 🔴 Maturity 1 / E0 · CRITICAL
+- **Current state:**
+  - The library has no notion of tenants.
+  - Cryptographic separation is possible via `keyScope` (`Compliance.ts`, option `keyScope`). Enforcement at database level is the responsibility of the operator (RLS warning: `sql/eventstore.sql:1525`; RLS on new installation: `sql/eventstore.sql:83`).
+- **Gap:** There is no multi-tenant preset and no negative tests checking cross-tenant access.
+- **Measure:** → [T-004](C5-TODO.md#t-004)
 
-### IAM — Identitäten und Zugriff
+### IAM — Identity and access management
 
-#### IAM-01 · Richtlinie Zugriffsberechtigungen — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:**
-  - Alle Funktionen laufen als `SECURITY INVOKER` (`sql/eventstore.sql:489`).
-  - Die Projektionsfunktionen dürfen nur `service_role` aufrufen (`sql/eventstore.sql:1480`).
-  - Die Schlüsseltabelle hat RLS und ist nur für `service_role` zugänglich (`sql/eventstore.sql:157`).
-- **Lücke:** Für die Nicht-Supabase-Backends gibt es kein Rollenmodell. → [T-003](C5-TODO.md#t-003)
+#### IAM-01 · Policy for access authorisations — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:**
+  - All functions run as `SECURITY INVOKER` (`sql/eventstore.sql:489`).
+  - The projection functions may only be called by `service_role` (`sql/eventstore.sql:1480`).
+  - The key table has RLS and is accessible only to `service_role` (`sql/eventstore.sql:157`).
+- **Gap:** There is no role model for the non-Supabase backends. → [T-003](C5-TODO.md#t-003)
 
-#### IAM-06 · Privilegierte Zugriffsberechtigungen — 🔴 Reifegrad 1 / E1 · KRITISCH
-- **Ist:** Die Dokumentation empfiehlt auf dem Server den `service_role`-Key (README, Abschnitt „Create the event store“). Dieser Key umgeht RLS vollständig.
-- **Lücke:** Es gibt keine Rollen mit minimalen Rechten für Schreiben, Projizieren und Administrieren, und keine Negativtests dazu.
-- **Maßnahme:** → [T-003](C5-TODO.md#t-003)
+#### IAM-06 · Privileged access rights — 🔴 Maturity 1 / E1 · CRITICAL
+- **Current state:** The documentation recommends the `service_role` key on the server (README, section "Create the event store"). This key bypasses RLS completely.
+- **Gap:** There are no least-privilege roles for writing, projecting and administering, and no negative tests for them.
+- **Measure:** → [T-003](C5-TODO.md#t-003)
 
-#### IAM-07 · Zugriff auf Cloud-Kundendaten — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Lesezugriffe und Exporte werden protokolliert: `event.read` und `snapshot.read` (`Compliance.ts`, `auditReads`), `data.export` (`Compliance.ts:243`). Genehmigung und Information der Kunden liegen beim Betreiber.
+#### IAM-07 · Access to cloud customer data — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** Read accesses and exports are logged: `event.read` and `snapshot.read` (`Compliance.ts`, `auditReads`), `data.export` (`Compliance.ts:243`). Approval and notification of customers lie with the operator.
 
-### CRY — Kryptographie
+### CRY — Cryptography
 
-#### CRY-01 · Richtlinie Kryptographie — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Die Verfahren richten sich nach BSI TR-02102-1: AES-256-GCM (`src/app/compliance/KeyManager.ts:9`), 96-Bit-Zufalls-IV (`KeyManager.ts:26`), 128-Bit-Tag. Sie sind in `docs/C5.md` beschrieben. Die Kryptorichtlinie des Dienstes muss der Betreiber erstellen.
+#### CRY-01 · Policy for cryptography — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** The algorithms follow BSI TR-02102-1: AES-256-GCM (`src/app/compliance/KeyManager.ts:9`), 96-bit random IV (`KeyManager.ts:26`), 128-bit tag. They are described in `docs/C5.md`. The cryptography policy of the service must be created by the operator.
 
-#### CRY-01 (AC) · Post-Quanten-Strategie — 🔴 Reifegrad 1 / E0 · NIEDRIG
-- **Ist:** Die symmetrischen Verfahren (AES-256) gelten als robust. Das Umschlagformat ist versioniert (`es_enc: 1`) und damit kryptoagil. Azure Key Vault wrappt jedoch per RSA-OAEP (`src/adapters/kms/KeyProviders.ts`, `AzureKeyVaultKeyProvider`). Ein Krypto-Inventar und ein PQC-Plan fehlen.
-- **Maßnahme:** → [T-019](C5-TODO.md#t-019)
+#### CRY-01 (AC) · Post-quantum strategy — 🔴 Maturity 1 / E0 · LOW
+- **Current state:** The symmetric algorithms (AES-256) are considered robust. The envelope format is versioned (`es_enc: 1`) and thus crypto-agile. Azure Key Vault, however, wraps via RSA-OAEP (`src/adapters/kms/KeyProviders.ts`, `AzureKeyVaultKeyProvider`). A crypto inventory and a PQC plan are missing.
+- **Measure:** → [T-019](C5-TODO.md#t-019)
 
-#### CRY-02 · Krypto-Änderungsmanagement — 🔴 Reifegrad 1 / E0 · HOCH
-- **Ist:** Das versionierte Umschlagformat (`es_enc`) ermöglicht eine Migration. Ein Verfahren für Algorithmuswechsel, etwa zum Umverschlüsseln vorhandener Daten, fehlt.
-- **Maßnahme:** → [T-019](C5-TODO.md#t-019)
+#### CRY-02 · Cryptographic change management — 🔴 Maturity 1 / E0 · HIGH
+- **Current state:** The versioned envelope format (`es_enc`) enables migration. A procedure for algorithm changes, for instance for re-encrypting existing data, is missing.
+- **Measure:** → [T-019](C5-TODO.md#t-019)
 
-#### CRY-03 · Überprüfung Verfahren — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Die Verfahrensbeschreibung steht in `docs/C5.md`. Die jährliche Prüfung ist als wiederkehrende Pflicht aufgeführt, liegt aber beim Betreiber.
+#### CRY-03 · Review of procedures — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** The procedure description is in `docs/C5.md`. The annual review is listed as a recurring obligation, but lies with the operator.
 
-#### CRY-04 · Schutz bei Übertragung — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:** Nur der Vault-Adapter erzwingt HTTPS (`src/adapters/kms/KeyProviders.ts:167`). Für Datenbanken, Redis und Elasticsearch prüft die Bibliothek TLS nicht, auch nicht im C5-Modus.
-- **Maßnahme:** → [T-016](C5-TODO.md#t-016)
+#### CRY-04 · Protection in transit — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:** Only the Vault adapter enforces HTTPS (`src/adapters/kms/KeyProviders.ts:167`). For databases, Redis and Elasticsearch the library does not check TLS, not even in C5 mode.
+- **Measure:** → [T-016](C5-TODO.md#t-016)
 
-#### CRY-05 · Verschlüsselung bei Speicherung — 🟡 Reifegrad 3 / E1 · KRITISCH
-- **Ist:**
-  - Im C5-Modus werden Payload und Metadaten als ein Umschlag verschlüsselt (`Compliance.ts`, `encryptEvent`).
-  - Snapshots werden verschlüsselt (`encryptSnapshot`), ebenso geteilte Cache-Einträge (`Compliance.ts:404`).
-  - Tests belegen, dass kein Klartext in der Datenbank steht: `test/unit/Compliance.test.ts` sowie der Contract-Test gegen alle Datenbanken (`test/support/contract.ts:184`).
-- **Lücke (E):** Es entsteht nur dann ein laufender Nachweis, wenn die CI-Läufe aufbewahrt werden (→ T-012). Ohne Compliance-Modus gibt es keine Verschlüsselung auf Anwendungsebene (Opt-in).
+#### CRY-05 · Encryption of data at rest — 🟡 Maturity 3 / E1 · CRITICAL
+- **Current state:**
+  - In C5 mode, payload and metadata are encrypted as one envelope (`Compliance.ts`, `encryptEvent`).
+  - Snapshots are encrypted (`encryptSnapshot`), as are shared cache entries (`Compliance.ts:404`).
+  - Tests evidence that no plaintext is stored in the database: `test/unit/Compliance.test.ts` and the contract test against all databases (`test/support/contract.ts:184`).
+- **Gap (E):** Ongoing evidence only arises if the CI runs are retained (→ T-012). Without compliance mode there is no application-level encryption (opt-in).
 
-#### CRY-06 · Sichere Schlüsselerzeugung — 🟡 Reifegrad 3 / E1 · KRITISCH
-- **Ist:** DEKs (`KeyManager.ts:148`) und IVs (`KeyManager.ts:26`) stammen aus `node:crypto.randomBytes`, IDs aus `randomBytes` und `randomUUID` (`src/adapters/shared/records.ts:10`).
-- **Lücke:** `Math.random` wird für Bezeichner ohne Sicherheitsfunktion verwendet:
-  - Realtime-Topic (`src/adapters/SupabaseEventPublisher.ts:20`)
-  - Index-Generation (`src/adapters/ElasticsearchReadModelStore.ts:167`)
-  - Backoff-Jitter (`src/adapters/dynamodb/DynamoDbEventRepository.ts:176`)
+#### CRY-06 · Secure key generation — 🟡 Maturity 3 / E1 · CRITICAL
+- **Current state:** DEKs (`KeyManager.ts:148`) and IVs (`KeyManager.ts:26`) come from `node:crypto.randomBytes`, IDs from `randomBytes` and `randomUUID` (`src/adapters/shared/records.ts:10`).
+- **Gap:** `Math.random` is used for identifiers without a security function:
+  - Realtime topic (`src/adapters/SupabaseEventPublisher.ts:20`)
+  - Index generation (`src/adapters/ElasticsearchReadModelStore.ts:167`)
+  - Backoff jitter (`src/adapters/dynamodb/DynamoDbEventRepository.ts:176`)
 
-  Das ist kein Schlüsselmaterial. Zur Vermeidung von Rückfragen sollte trotzdem durchgängig der CSPRNG verwendet werden. → [T-017](C5-TODO.md#t-017)
+  This is not key material. To avoid follow-up questions, the CSPRNG should nevertheless be used throughout. → [T-017](C5-TODO.md#t-017)
 
-#### CRY-07 · Schlüsselrotation — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:** DEKs rotieren automatisch nach `dataKeyRotationDays`, standardmäßig 90 Tage (`KeyManager.ts:83`). Die Neuumhüllung mit dem aktuellen KEK übernimmt `rewrapAll` (`KeyManager.ts:120`), protokolliert als `key.rewrap`. Ein Test belegt die Rotation und das Abschalten des alten KEK (`test/unit/Compliance.test.ts:143`). Die KEK-Rotation selbst stößt der Betreiber an.
+#### CRY-07 · Key rotation — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:** DEKs rotate automatically after `dataKeyRotationDays`, 90 days by default (`KeyManager.ts:83`). Re-wrapping with the current KEK is done by `rewrapAll` (`KeyManager.ts:120`), logged as `key.rewrap`. A test evidences rotation and the decommissioning of the old KEK (`test/unit/Compliance.test.ts:143`). The KEK rotation itself is triggered by the operator.
 
-#### CRY-09/10 · Schlüsselbereitstellung und -speicherung — 🟡 Reifegrad 2 / E1 · KRITISCH
-- **Ist:**
-  - Der KEK verlässt bei AWS, Azure, GCP und Vault das KMS nicht (`src/adapters/kms/KeyProviders.ts`).
-  - DEKs werden nur umhüllt gespeichert, entpackte DEKs bleiben höchstens `dataKeyCacheMs` im Speicher (`KeyManager.ts:84`).
-  - Ohne Schlüsselanbieter startet der Event Store nicht (`Compliance.ts:86-88`).
-- **Lücke:** `LocalKeyProvider` (`KeyProviders.ts:13`) ist im C5-Modus nicht gesperrt. Ein KEK im Prozessspeicher genügt CRY-10 nicht.
-- **Maßnahme:** → [T-001](C5-TODO.md#t-001)
+#### CRY-09/10 · Key provisioning and storage — 🟡 Maturity 2 / E1 · CRITICAL
+- **Current state:**
+  - With AWS, Azure, GCP and Vault, the KEK does not leave the KMS (`src/adapters/kms/KeyProviders.ts`).
+  - DEKs are stored only wrapped; unwrapped DEKs remain in memory for at most `dataKeyCacheMs` (`KeyManager.ts:84`).
+  - Without a key provider, the event store does not start (`Compliance.ts:86-88`).
+- **Gap:** `LocalKeyProvider` (`KeyProviders.ts:13`) is not blocked in C5 mode. A KEK in process memory does not satisfy CRY-10.
+- **Measure:** → [T-001](C5-TODO.md#t-001)
 
-#### CRY-12/14 · Statusänderungen, sichere Deaktivierung — 🟡 Reifegrad 3 / E1 · KRITISCH
-- **Ist:** `shred()` vernichtet die Schlüssel eines Scopes (`KeyManager.ts:111`) und protokolliert `key.shred`. Ein Test belegt das (`test/unit/Compliance.test.ts:109`).
+#### CRY-12/14 · Status changes, secure deactivation — 🟡 Maturity 3 / E1 · CRITICAL
+- **Current state:** `shred()` destroys the keys of a scope (`KeyManager.ts:111`) and logs `key.shred`. A test evidences this (`test/unit/Compliance.test.ts:109`).
 
-#### CRY-13 · Kompromittierte Schlüssel — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Ein KEK-Wechsel mit anschließendem `rotateKeyEncryptionKeys()` ist möglich. Bei einem kompromittierten DEK fehlt dagegen ein Verfahren zum Umverschlüsseln betroffener Daten. → [T-019](C5-TODO.md#t-019)
+#### CRY-13 · Compromised keys — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** A KEK change followed by `rotateKeyEncryptionKeys()` is possible. For a compromised DEK, however, a procedure for re-encrypting affected data is missing. → [T-019](C5-TODO.md#t-019)
 
-#### CRY-17 · Lebenszyklus — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:** Der Lebenszyklus wird lückenlos protokolliert: `key.create`, `key.rewrap`, `key.shred` mit Schlüssel-ID und Scope-Hash (`KeyManager.ts`).
+#### CRY-17 · Lifecycle — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:** The lifecycle is logged without gaps: `key.create`, `key.rewrap`, `key.shred` with key ID and scope hash (`KeyManager.ts`).
 
-#### CRY-18/19 · Externe KMS, kundenverwaltete Schlüssel — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:** Es gibt Adapter für AWS KMS (mit EncryptionContext, `KeyProviders.ts:66`), Azure Key Vault/Managed HSM, Google Cloud KMS (mit AAD) und Vault Transit. BYOK ist über das KMS möglich. Die Protokollierung der KMS-Nutzung erfolgt im KMS des Betreibers.
+#### CRY-18/19 · External KMS, customer-managed keys — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:** There are adapters for AWS KMS (with EncryptionContext, `KeyProviders.ts:66`), Azure Key Vault/Managed HSM, Google Cloud KMS (with AAD) and Vault Transit. BYOK is possible via the KMS. Logging of KMS usage takes place in the operator's KMS.
 
-### COS — Kommunikationssicherheit
+### COS — Communication security
 
-#### COS-01 · Technische Schutzmaßnahmen (Input-Validierung) — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:**
-  - SQL-Bezeichner sind nur als einfache Namen zugelassen (`src/adapters/sql/SqlClient.ts:21`), ebenso Mongo-Feldnamen (`src/adapters/mongodb/MongoClient.ts:92`). Alle Werte werden parametrisiert übergeben.
-  - Filter schlagen geschlossen fehl (`src/domain/readModel.ts:120`).
-  - `es_project` sperrt Event-Tabellen samt Partitionen (`sql/eventstore.sql:881`).
+#### COS-01 · Technical safeguards (input validation) — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:**
+  - SQL identifiers are permitted only as simple names (`src/adapters/sql/SqlClient.ts:21`), as are Mongo field names (`src/adapters/mongodb/MongoClient.ts:92`). All values are passed as parameters.
+  - Filters fail closed (`src/domain/readModel.ts:120`).
+  - `es_project` blocks event tables including partitions (`sql/eventstore.sql:881`).
   - Tests: `test/backends/sqlite.test.ts:42`, `test/unit/ReadModelStores.test.ts`.
 
-#### COS-08 · Richtlinien Datenübertragung — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist / Lücke:** wie bei CRY-04. → [T-016](C5-TODO.md#t-016)
+#### COS-08 · Policies for data transmission — 🔴 Maturity 1 / E1 · HIGH
+- **Current state / Gap:** as for CRY-04. → [T-016](C5-TODO.md#t-016)
 
-### PSS — Sicherheit für Cloud-Kunden
+### PSS — Product safety and security for cloud customers
 
-#### PSS-02 · Identifikation Schwachstellen — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Tests, der Audit-Gate (`ci.yml:38`) und Dependabot sind vorhanden. SAST und externer Pentest fehlen. → [T-007](C5-TODO.md#t-007)
+#### PSS-02 · Identification of vulnerabilities — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** Tests, the audit gate (`ci.yml:38`) and Dependabot are in place. SAST and an external penetration test are missing. → [T-007](C5-TODO.md#t-007)
 
-#### PSS-03 · Information über bekannte Schwachstellen — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:** Akzeptierte Advisories sind in `SECURITY.md:23` dokumentiert. Advisories mit CVE, CVSS und EPSS, ein Kundeninformationsprozess und CSAF fehlen.
-- **Maßnahme:** → [T-013](C5-TODO.md#t-013)
+#### PSS-03 · Information on known vulnerabilities — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:** Accepted advisories are documented in `SECURITY.md:23`. Advisories with CVE, CVSS and EPSS, a customer information process and CSAF are missing.
+- **Measure:** → [T-013](C5-TODO.md#t-013)
 
-#### PSS-04 · Fehlerbehandlung und Protokollierung — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Audit-Einträge halten fest, wer wann auf welche Aggregate zugegriffen hat, sie sind manipulationserkennbar und enthalten keine Inhalte. Eine Schnittstelle, über die Kunden ihre eigenen Audit-Einträge abfragen, gibt es nicht.
-- **Maßnahme:** → [T-018](C5-TODO.md#t-018)
+#### PSS-04 · Error handling and logging — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** Audit entries record who accessed which aggregates and when; they are tamper-evident and contain no content. There is no interface through which customers can query their own audit entries.
+- **Measure:** → [T-018](C5-TODO.md#t-018)
 
-#### PSS-09 · Autorisierungsmechanismen — 🟡 Reifegrad 2 / E1 · HOCH
-- **Ist:** Die Funktionen laufen als `SECURITY INVOKER`, sodass RLS greift (`sql/eventstore.sql:489`). Neue Installationen erhalten RLS (`sql/eventstore.sql:83`). Die Rechte der Projektionsfunktionen sind eingeschränkt (`sql/eventstore.sql:1480`). Die Policies schreibt der Betreiber.
+#### PSS-09 · Authorisation mechanisms — 🟡 Maturity 2 / E1 · HIGH
+- **Current state:** The functions run as `SECURITY INVOKER`, so RLS applies (`sql/eventstore.sql:489`). New installations get RLS (`sql/eventstore.sql:83`). The privileges of the projection functions are restricted (`sql/eventstore.sql:1480`). The policies are written by the operator.
 
-### PI — Portabilität und Löschung
+### PI — Portability and deletion
 
-#### PI-01 · Ein-/Ausgabeschnittstellen — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:** `exportAggregate()` liefert die Events entschlüsselt als JSON und protokolliert `data.export` (`Compliance.ts:243`). Eine Integritätsvalidierung für den Export (Hash oder Signatur) fehlt. → [T-020](C5-TODO.md#t-020)
+#### PI-01 · Input/output interfaces — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:** `exportAggregate()` returns the events decrypted as JSON and logs `data.export` (`Compliance.ts:243`). Integrity validation for the export (hash or signature) is missing. → [T-020](C5-TODO.md#t-020)
 
-#### PI-03 · Sichere Datenlöschung — 🟡 Reifegrad 2 / E1 · KRITISCH
-- **Ist:** `shred()` macht Events unlesbar, löscht Snapshots und leert die Caches (`Compliance.ts`, `ComplianceService.shred`). Die Wirkung auf Backups hängt von deren Aufbewahrung bzw. von der Vernichtung des KEK ab (`docs/C5.md`).
-- **Lücke:** **Read Models** (Projektionen) bleiben bestehen. Es gibt auch keinen Löschnachweis für den Kunden über alle Speicher.
-- **Maßnahme:** → [T-002](C5-TODO.md#t-002)
+#### PI-03 · Secure deletion of data — 🟡 Maturity 2 / E1 · CRITICAL
+- **Current state:** `shred()` renders events unreadable, deletes snapshots and clears the caches (`Compliance.ts`, `ComplianceService.shred`). The effect on backups depends on their retention or on the destruction of the KEK (`docs/C5.md`).
+- **Gap:** **Read models** (projections) persist. There is also no proof of deletion for the customer across all stores.
+- **Measure:** → [T-002](C5-TODO.md#t-002)
 
-### AM — Asset Management
+### AM — Asset management
 
-#### AM-04 · Software-Inventar — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:** Als Inventar dient `package-lock.json`. Es gibt keine SBOM je Release. → [T-009](C5-TODO.md#t-009)
+#### AM-04 · Software inventory — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:** `package-lock.json` serves as the inventory. There is no SBOM per release. → [T-009](C5-TODO.md#t-009)
 
-#### AM-09 · Klassifizierung und Kennzeichnung — 🟡 Reifegrad 3 / E1 · HOCH
-- **Ist:** Event-Typen sind klassifiziert (`Compliance.ts:117`), die Stufe wird in `metadata.es_classification` gekennzeichnet. Ein Test belegt das (`test/unit/Compliance.test.ts:84`). Die jährliche Prüfung der Stufen liegt beim Betreiber.
+#### AM-09 · Classification and labelling — 🟡 Maturity 3 / E1 · HIGH
+- **Current state:** Event types are classified (`Compliance.ts:117`); the level is labelled in `metadata.es_classification`. A test evidences this (`test/unit/Compliance.test.ts:84`). The annual review of the levels lies with the operator.
 
-### SIM — Sicherheitsvorfälle
+### SIM — Security incident management
 
-#### SIM-01 · Richtlinie Sicherheitsvorfälle — 🔴 Reifegrad 1 / E1 · HOCH
-- **Ist:** Es gibt nur den Meldeweg in `SECURITY.md:7`. Der Prozess für Vorfälle in der Bibliothek fehlt (Bewertung, Fix, Information der Nutzer). → [T-013](C5-TODO.md#t-013)
+#### SIM-01 · Policy for security incidents — 🔴 Maturity 1 / E1 · HIGH
+- **Current state:** There is only the reporting channel in `SECURITY.md:7`. The process for incidents in the library (assessment, fix, notification of users) is missing. → [T-013](C5-TODO.md#t-013)
 
-## Nicht anwendbar
+## Not applicable
 
-| Kriterium | Begründung |
+| Criterion | Justification |
 |---|---|
-| DEV-02 | Keine ausgelagerte Entwicklung erkennbar. Bestätigung: siehe offene Fragen. |
-| DEV-11 | Die Bibliothek betreibt keine Entwicklungs- oder Testumgebungen; die CI-Datenbanken sind flüchtige Container. |
-| OPS-01…05 | Kapazität und Malware-Schutz betreffen die Laufzeitumgebung des Betreibers. |
-| OPS-06…09 | Datensicherung liegt beim Betreiber. Wichtig für ihn: Key Store mitsichern und den Restore inklusive Key Store testen (`docs/C5.md`). |
-| OPS-12 | Aufbewahrung und Löschung der Protokolle im SIEM des Betreibers |
-| OPS-26, OPS-34/35 | Es werden keine Images oder Container ausgeliefert. |
-| IAM-02…05, IAM-08/09 | Die Bibliothek verwaltet keine Identitäten oder Passwörter. |
-| CRY-08, CRY-15 | Es werden keine Zertifikate und keine Pre-Shared Keys verwaltet. |
-| CRY-16 | Kontinuität des Schlüsselmanagements: Backup von Key Store und KMS liegt beim Betreiber. |
-| COS-02…07 | Netzwerk und Topologie des Betreibers |
-| PSS-05…08, PSS-10/11 | Authentisierung, Session und Passwörter liegen in der Anwendung bzw. bei Supabase Auth; kein SDN, keine Images |
-| PSS-12 | Die Region von Datenbank, KMS und Backups wählt der Betreiber. |
-| PI-02 | Vertragliche Regelungen des Betreibers |
+| DEV-02 | No outsourced development identifiable. Confirmation: see open questions. |
+| DEV-11 | The library does not operate development or test environments; the CI databases are ephemeral containers. |
+| OPS-01…05 | Capacity and malware protection concern the operator's runtime environment. |
+| OPS-06…09 | Data backup lies with the operator. Important for them: back up the key store as well and test the restore including the key store (`docs/C5.md`). |
+| OPS-12 | Retention and deletion of logs in the operator's SIEM |
+| OPS-26, OPS-34/35 | No images or containers are delivered. |
+| IAM-02…05, IAM-08/09 | The library does not manage identities or passwords. |
+| CRY-08, CRY-15 | No certificates and no pre-shared keys are managed. |
+| CRY-16 | Continuity of key management: backup of key store and KMS lies with the operator. |
+| COS-02…07 | Network and topology of the operator |
+| PSS-05…08, PSS-10/11 | Authentication, session and passwords lie in the application or with Supabase Auth; no SDN, no images |
+| PSS-12 | The region of database, KMS and backups is chosen by the operator. |
+| PI-02 | Contractual arrangements of the operator |
 
-## Offene Fragen an den Cloud-Anbieter
+## Open questions for the cloud service provider
 
-1. Welcher Cloud-Dienst setzt die Bibliothek ein? Mit welchem Servicemodell und Betriebsmodell (Supabase, Hyperscaler, eigene Infrastruktur), und mit welchem Ziel-Testierungstermin?
-2. Welche Branch-Protection bzw. welche Rulesets gelten für `main`? Gibt es Required Reviews, Required Status Checks, ein Verbot von Force-Pushes und eine Pflicht zu signierten Commits? Über die Integration war das nicht lesbar (HTTP 403).
-3. Sind GitHub Secret Scanning, Push Protection und Dependabot Security Alerts aktiv? Wie lange werden die Logs der Actions aufbewahrt?
-4. Welches KMS und welche Region sind vorgesehen, und wer verwaltet den KEK (Anbieter oder Kunde, BYOK)?
-5. In welches SIEM fließt das Audit-Log, mit welcher Aufbewahrung und welchem Zugriffsschutz?
-6. Wie lange werden Datenbank-Backups (inklusive Key Store) aufbewahrt? Davon hängt die Wirksamkeit des Crypto-Shreddings in Backups ab.
-7. Ist der Dienst mandantenfähig, und wie werden Mandanten getrennt (Datenbank, Schema, RLS, Schlüssel)?
-8. Wer veröffentlicht das Paket und wer nutzt es? Gibt es externe Beitragende (DEV-02)?
+1. Which cloud service uses the library? With which service model and operating model (Supabase, hyperscaler, own infrastructure), and with which target attestation date?
+2. Which branch protection or rulesets apply to `main`? Are there required reviews, required status checks, a ban on force pushes and a requirement for signed commits? This could not be read via the integration (HTTP 403).
+3. Are GitHub Secret Scanning, Push Protection and Dependabot Security Alerts active? How long are Actions logs retained?
+4. Which KMS and which region are intended, and who manages the KEK (provider or customer, BYOK)?
+5. Into which SIEM does the audit log flow, with which retention and which access protection?
+6. How long are database backups (including key store) retained? The effectiveness of crypto-shredding in backups depends on this.
+7. Is the service multi-tenant, and how are tenants separated (database, schema, RLS, keys)?
+8. Who publishes the package and who uses it? Are there external contributors (DEV-02)?
