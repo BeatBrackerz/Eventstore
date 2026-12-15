@@ -646,7 +646,7 @@ CouchDB has no transactions. Each append writes one document per aggregate; its 
 
 ## Compliance mode (BSI C5)
 
-`compliance: { mode: 'c5', ... }` – accepted by `createEventStore`, every `create...EventStore` factory and `new EventStore` – adds the technical controls a cloud service needs for [BSI C5](https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/kriterienkatalog-c5_node.html). Criteria mapping, shared responsibility and recurring duties: **[docs/C5.md](docs/C5.md)** (German).
+`compliance: { mode: 'c5', ... }` – accepted by `createEventStore`, every `create...EventStore` factory and `new EventStore` – adds the technical controls a cloud service needs for [BSI C5](https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/kriterienkatalog-c5_node.html). Criteria mapping, shared responsibility and recurring duties: **[docs/C5.md](docs/C5.md)**; gap analysis, measures and roadmap: [compliance/](compliance/C5-AUDIT.md).
 
 ```typescript
 import {KMS} from '@aws-sdk/client-kms';
