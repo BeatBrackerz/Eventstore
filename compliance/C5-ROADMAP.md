@@ -1,5 +1,17 @@
 # C5 Roadmap — @beatbrackerz/eventstore · As of 2026-12-15 · Commit 0989a07
 
+## Status (2026-12-15)
+
+| Milestone | Code | Remaining |
+|---|---|---|
+| M0 – Stop the bleeding | ✅ done (PR #8) | – |
+| M1 – Pipeline and supply chain | ✅ done (PR #8) | ⚙ repository settings: import `compliance/evidence/ruleset-main.json` (Settings → Rules → Rulesets → Import); required reviewers for the environment `release` (Settings → Environments); enable secret scanning and push protection (Settings → Code security) |
+| M2 – Operations with evidence | ✅ code done (PR #8) | operator: O-001, O-003, O-005, O-006, O-008; daily `verifyAuditTrail()` job; alerting on `onAuditFailure` |
+| M3 – Customer interface | ✅ code done (PR #8) | operator: O-004 penetration test, O-009 region |
+| M4 – Type 2 observation period | ⏳ starts once the settings above are made | evidence accumulates automatically: monthly archive (`evidence.yml`), SBOM and provenance per release, audit trail |
+
+Re-assessment: 0 🔴, 50 🟡, 3 🟢 of 53 criteria (`C5-AUDIT.md`, *Re-assessment*). 🟡 now mostly means maturity 3 with evidence E1: the controls are implemented and enforced, their evidence has to accumulate over the observation period.
+
 Basis: [C5-AUDIT.md](C5-AUDIT.md) (17 🔴, 33 🟡, 3 🟢 across 53 assessed criteria) and [C5-TODO.md](C5-TODO.md). Each milestone ends in a verifiable state. Effort in person days (PD), calculated from the individual tasks. Start date: assumed 2027-01-04 (first working day of 2027); target attestation date still open (see open questions in the audit).
 
 ## Overview

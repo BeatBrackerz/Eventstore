@@ -650,7 +650,7 @@ CouchDB has no transactions. Each append writes one document per aggregate; its 
 
 ```typescript
 import {KMS} from '@aws-sdk/client-kms';
-import {AwsKmsKeyProvider, HashChainedAuditSink, JsonLinesAuditSink, SupabaseKeyStore} from '@beatbrackerz/eventstore';
+import {AwsKmsKeyProvider, HashChainedAuditSink, SupabaseAuditSink, SupabaseKeyStore} from '@beatbrackerz/eventstore';
 
 const eventStore = createEventStore({
   supabase,
@@ -658,26 +658,34 @@ const eventStore = createEventStore({
     mode: 'c5',
     keyProvider: new AwsKmsKeyProvider(new KMS({ region: 'eu-central-1' }), { keyId: process.env.KMS_KEY_ARN! }),
     keyStore: new SupabaseKeyStore(supabase),                    // or SqlKeyStore, MongoKeyStore, DynamoDbKeyStore, ...
-    audit: new HashChainedAuditSink(new JsonLinesAuditSink()),   // tamper-evident JSON lines for your SIEM
+    audit: new HashChainedAuditSink(new SupabaseAuditSink(supabase)), // append-only es_audit; or SqlAuditSink, JsonLinesAuditSink
     actor: () => requestContext.getStore()?.userId,
+    tenant: () => requestContext.getStore()?.tenantId,           // optional tenant separation
+    onAuditFailure: error => alerting.page(error),
     keyScope: s => s.metadata?.subject_id ? `subject:${s.metadata.subject_id}` : `aggregate:${s.aggregate_type}:${s.aggregate_id}`,
     classification: { default: 'confidential', eventTypes: { ProductPublished: 'public' } },
   },
 });
 
-await eventStore.compliance!.shred({ scope: 'subject:4f1c…' });   // crypto-shredding (GDPR erasure)
+await eventStore.compliance!.erase({ scope: 'subject:4f1c…' });   // GDPR erasure: keys, snapshots, caches, read models → ErasureProof
 await eventStore.compliance!.rotateKeyEncryptionKeys();            // after a KEK rotation
 await eventStore.compliance!.verifyAggregate(id, 'order');         // integrity check
-await eventStore.compliance!.exportAggregate(id, 'order');         // decrypted export (data access/portability)
+await eventStore.compliance!.exportAggregate(id, 'order');         // decrypted export with HMAC (verifyExport)
+await eventStore.compliance!.verifyAuditTrail();                   // check the stored audit chain
+await eventStore.compliance!.queryAudit({ action: 'access.denied' });
 ```
 
 - **Encryption at rest:** envelope encryption with AES-256-GCM (BSI TR-02102-1). One data key per scope (aggregate by default; data subject or tenant via `keyScope`), wrapped by a key in **AWS KMS, Azure Key Vault / Managed HSM, Google Cloud KMS or HashiCorp Vault Transit**. Payload and metadata of events, snapshot state and shared (Redis) cache entries are stored encrypted; `type`, aggregate ids, sequence, time and `created_by` stay readable for queries and accountability – keep personal data out of them.
 - **Integrity:** ciphertext is bound to its event (aggregate, type, version, creator); changed or moved data throws `IntegrityError` and is audited.
-- **Crypto-shredding:** `shred()` destroys a scope's keys – its events read as `{}` with `metadata.es_shredded = true`, snapshots are deleted, caches cleared; projections and replays keep working.
-- **Audit trail:** appends, reads, snapshots, key lifecycle, integrity failures and exports – never contents. `HashChainedAuditSink` chains entries with SHA-256 (`verifyAuditChain`).
-- **Fail-closed:** without key provider, key store and audit sink the store does not start; failing audit writes fail the operation.
+- **Crypto-shredding and erasure:** `shred()` destroys a scope's keys – its events read as `{}` with `metadata.es_shredded = true`, snapshots are deleted, caches cleared; projections and replays keep working. `erase()` also removes the rows from read models (`onShred`, default: rows keyed by the aggregate id) and returns an erasure proof.
+- **Tenant separation:** with `tenant`, keys are per tenant, ciphertext is bound to its tenant and reads across tenants are denied and audited; caches and read model collections with `tenantColumn` are partitioned.
+- **Transport:** plaintext or unverified TLS connections to other hosts are refused (`allowInsecureTransport` for development).
+- **Audit trail:** appends, reads, snapshots, key lifecycle, integrity failures, denials and exports – never contents. Stored append-only by `SupabaseAuditSink` / `SqlAuditSink`; `HashChainedAuditSink` chains entries with SHA-256 and continues the stored chain after restarts.
+- **Fail-closed:** without key provider, key store and audit sink the store does not start, nor with `LocalKeyProvider` (unless `allowLocalKeys`); failing audit writes fail the operation.
+- **Least privilege:** run [`sql/roles.sql`](sql/roles.sql) and connect with `es_writer`, `es_projector` or `es_admin` instead of the service role key (SQL adapters: `sqlRoles()` / `ensureSqlRoles()`).
+- **Logging:** pass `logger` (`{ warn, error }`); in the C5 mode it receives error names and codes only.
 - **Key stores** for every backend: `SupabaseKeyStore` (table `es_keys` from `sql/eventstore.sql`, service role only), `SqlKeyStore` (`es_keys` from `ensureSqlSchema`), `MongoKeyStore`, `DynamoDbKeyStore`, `FirestoreKeyStore`, `RedisKeyStore`, `CouchDbKeyStore`.
-- Read models hold decrypted data: protect them with the database's own access control, and rebuild affected projections after shredding.
+- Read models hold decrypted data: protect them with the database's own access control (`sql/tenant-rls.sql` for tenants).
 
 ## Supabase database: setup and optimizations
 

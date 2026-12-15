@@ -4,27 +4,27 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 
 | ID | Title | C5 | Crit. | Effort | Milestone | Status |
 |---|---|---|---|---|---|---|
-| T-001 | Block LocalKeyProvider in C5 production operation | CRY-09, CRY-10 | CRITICAL | S (0.5 PD) | M0 | open |
-| T-002 | Extend crypto-shredding to read models + proof of erasure | PI-03 | CRITICAL | M (2 PD) | M0 | open |
-| T-003 | Least-privilege database roles instead of `service_role` | IAM-01, IAM-06 | CRITICAL | M (3 PD) | M0 | open |
-| T-004 | Tenant separation: preset + negative tests | OPS-30, OPS-31 | CRITICAL | M (2 PD) | M0 | open |
-| T-005 | Change management: ruleset, PR template, CODEOWNERS, hotfix procedure | DEV-03, DEV-06, DEV-08, DEV-15 | HIGH | S (1 PD) | M1 | open |
-| T-006 | Approval gate for releases | DEV-10 | HIGH | S (0.5 PD) | M1 | open |
-| T-007 | SAST and secret scan as required checks | DEV-07, OPS-25, PSS-02 | HIGH | S (1 PD) | M1 | open |
-| T-008 | Secure coding standard and linter gate | DEV-01 | HIGH | M (1.5 PD) | M1 | open |
-| T-009 | Generate and archive an SBOM per release | DEV-13, AM-04 | HIGH | S (1 PD) | M1 | open |
-| T-010 | Build provenance for published packages | DEV-08, DEV-14 | HIGH | S (1 PD) | M1 | open |
-| T-011 | Pin and verify actions, images and downloads | DEV-14 | HIGH | S (1 PD) | M1 | open |
-| T-012 | Retain CI evidence for ≥ 12 months | DEV-07, CRY-05 (E2) | HIGH | S (0.5 PD) | M1 | open |
-| T-013 | Vulnerability and incident process for the library | OPS-18, OPS-29, PSS-03, SIM-01 | HIGH | S (1 PD) | M1 | open |
-| T-016 | TLS enforcement in C5 mode | CRY-04, COS-08 | HIGH | M (2 PD) | M1 | open |
-| T-019 | Crypto change procedure, crypto inventory, PQC plan | CRY-02, CRY-13, CRY-01 (AC) | HIGH | S (1 PD) | M1 | open |
-| T-014 | Configurable logger with redaction | OPS-10, OPS-11 | HIGH | M (2 PD) | M2 | open |
-| T-015 | Persistently anchor the audit chain + monitoring | OPS-14, OPS-17 | HIGH | M (1.5 PD) | M2 | open |
-| T-017 | CSPRNG for all generated identifiers | CRY-06 | HIGH | S (0.5 PD) | M1 | open |
-| T-018 | Audit store with customer query | PSS-04 | HIGH | M (2 PD) | M3 | open |
-| T-020 | Integrity proof for data exports | PI-01 | HIGH | S (1 PD) | M3 | open |
-| O-001…O-009 | Organisational (outside the code) | see below | – | – | M2–M4 | open |
+| T-001 | Block LocalKeyProvider in C5 production operation | CRY-09, CRY-10 | CRITICAL | S (0.5 PD) | M0 | done (PR #8) |
+| T-002 | Extend crypto-shredding to read models + proof of erasure | PI-03 | CRITICAL | M (2 PD) | M0 | done (PR #8) |
+| T-003 | Least-privilege database roles instead of `service_role` | IAM-01, IAM-06 | CRITICAL | M (3 PD) | M0 | done (PR #8) |
+| T-004 | Tenant separation: preset + negative tests | OPS-30, OPS-31 | CRITICAL | M (2 PD) | M0 | done (PR #8) |
+| T-005 | Change management: ruleset, PR template, CODEOWNERS, hotfix procedure | DEV-03, DEV-06, DEV-08, DEV-15 | HIGH | S (1 PD) | M1 | done in code (PR #8) – ⚙ import the ruleset |
+| T-006 | Approval gate for releases | DEV-10 | HIGH | S (0.5 PD) | M1 | done in code (PR #8) – ⚙ set required reviewers of the `release` environment |
+| T-007 | SAST and secret scan as required checks | DEV-07, OPS-25, PSS-02 | HIGH | S (1 PD) | M1 | done (PR #8) – ⚙ enable GitHub secret scanning and push protection |
+| T-008 | Secure coding standard and linter gate | DEV-01 | HIGH | M (1.5 PD) | M1 | done (PR #8) – linter: oxlint (TypeScript 7 has no JS API for ESLint) |
+| T-009 | Generate and archive an SBOM per release | DEV-13, AM-04 | HIGH | S (1 PD) | M1 | done (PR #8) |
+| T-010 | Build provenance for published packages | DEV-08, DEV-14 | HIGH | S (1 PD) | M1 | done (PR #8) |
+| T-011 | Pin and verify actions, images and downloads | DEV-14 | HIGH | S (1 PD) | M1 | done (PR #8) |
+| T-012 | Retain CI evidence for ≥ 12 months | DEV-07, CRY-05 (E2) | HIGH | S (0.5 PD) | M1 | done (PR #8) |
+| T-013 | Vulnerability and incident process for the library | OPS-18, OPS-29, PSS-03, SIM-01 | HIGH | S (1 PD) | M1 | done (PR #8) |
+| T-016 | TLS enforcement in C5 mode | CRY-04, COS-08 | HIGH | M (2 PD) | M1 | done (PR #8) |
+| T-019 | Crypto change procedure, crypto inventory, PQC plan | CRY-02, CRY-13, CRY-01 (AC) | HIGH | S (1 PD) | M1 | done (PR #8) – re-encryption in place is not possible (events are immutable): rotate, then erase and re-write if needed |
+| T-014 | Configurable logger with redaction | OPS-10, OPS-11 | HIGH | M (2 PD) | M2 | done (PR #8) |
+| T-015 | Persistently anchor the audit chain + monitoring | OPS-14, OPS-17 | HIGH | M (1.5 PD) | M2 | done (PR #8) |
+| T-017 | CSPRNG for all generated identifiers | CRY-06 | HIGH | S (0.5 PD) | M1 | done (PR #8) |
+| T-018 | Audit store with customer query | PSS-04 | HIGH | M (2 PD) | M3 | done (PR #8) |
+| T-020 | Integrity proof for data exports | PI-01 | HIGH | S (1 PD) | M3 | done (PR #8) – HMAC with a data key; KMS signatures not needed |
+| O-001…O-009 | Organisational (outside the code) | see below | – | – | M2–M4 | open (operator) |
 
 ## Immediate measures (CRITICAL)
 
@@ -38,7 +38,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   3. Extend the unit test "fails closed" with this case.
 - **Acceptance criterion (auditable):** An event store with `mode: 'c5'` and `LocalKeyProvider` without the exception does not start. The CI test proves this.
 - **Evidence artefact:** Test case in `test/unit/Compliance.test.ts`, CI run, note in `docs/C5.md`
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-002
 **Extend crypto-shredding to read models + proof of erasure**
@@ -51,7 +51,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   4. Contract test: after `shred()`, no read model contains data of the aggregate any more.
 - **Acceptance criterion:** After `shred()`, a full-text search for the test datum (e.g. a name) finds no hit in events, snapshots, caches or read models. The proof of erasure is returned and logged.
 - **Evidence artefact:** Contract test for all backends, audit entry `data.erasure`, documentation of the proof of erasure
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-003
 **Least-privilege database roles instead of `service_role`**
@@ -68,7 +68,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Acceptance criterion:** With the role `es_writer`, calls to `es_read_all` and deletion in `es_keys` demonstrably fail with a permission error (CI test). The README recommends the roles instead of `service_role`.
 - **Evidence artefact:** `sql/roles.sql`, integration test, updated README and `docs/C5.md`
 - **Dependency:** –
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-004
 **Tenant separation: preset + negative tests**
@@ -81,7 +81,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   4. Negative tests: tenant A can neither read nor decrypt events of tenant B. A key of B is rejected in the context of A.
 - **Acceptance criterion:** A cross-tenant read and decryption attempt demonstrably fails with an error in CI and is logged as `access.denied`.
 - **Evidence artefact:** Test cases, RLS template, documentation of tenant separation
-- **Status:** open
+- **Status:** done (PR #8)
 
 ## Basic criteria
 
@@ -103,7 +103,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   5. Export the ruleset as JSON and version it (`compliance/evidence/ruleset-main.json`).
 - **Acceptance criterion:** A direct push to `main` is rejected. A PR without review or with red CI cannot be merged. The exported ruleset is available with a date.
 - **Evidence artefact:** Ruleset export, PR template, CODEOWNERS, merge history
-- **Status:** open
+- **Status:** done in code (PR #8) – ⚙ import the ruleset
 
 ### T-006
 **Approval gate for releases**
@@ -115,7 +115,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   3. Record the approval criteria in `CONTRIBUTING.md`.
 - **Acceptance criterion:** A release run visibly waits for approval. The deployment history shows the approver and the timestamp.
 - **Evidence artefact:** Environment configuration, deployment history
-- **Status:** open
+- **Status:** done in code (PR #8) – ⚙ set required reviewers of the `release` environment
 
 ### T-007
 **SAST and secret scan as required checks**
@@ -129,7 +129,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Acceptance criterion:** A test PR with an embedded secret or an SQL injection is demonstrably blocked.
 - **Evidence artefact:** CodeQL and Gitleaks runs, code scanning alerts with handling history
 - **Dependency:** T-005
-- **Status:** open
+- **Status:** done (PR #8) – ⚙ enable GitHub secret scanning and push protection
 
 ### T-008
 **Secure coding standard and linter gate**
@@ -148,7 +148,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Acceptance criterion:** A violation, such as `console.log` with payload or `Math.random`, breaks the build.
 - **Evidence artefact:** Standard document, lint configuration, CI runs
 - **Dependency:** T-017 (fix existing findings)
-- **Status:** open
+- **Status:** done (PR #8) – linter: oxlint (TypeScript 7 has no JS API for ESLint)
 
 ### T-009
 **Generate and archive an SBOM per release**
@@ -160,7 +160,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   3. Additionally generate an SBOM including dev dependencies as a CI artefact, for the supply chain of the build process.
 - **Acceptance criterion:** Every release from the cut-off date onwards has an SBOM file whose component list matches `package-lock.json`.
 - **Evidence artefact:** Release assets, package contents
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-010
 **Build provenance for published packages**
@@ -172,7 +172,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Acceptance criterion:** `gh attestation verify <tarball> --repo beatbrackerz/eventstore` succeeds for every release.
 - **Evidence artefact:** Attestation per release
 - **Dependency:** T-006
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-011
 **Pin and verify actions, images and downloads**
@@ -187,7 +187,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   3. Verify the PostgREST download via `sha256sum -c`; the checksum is versioned in the script.
 - **Acceptance criterion:** `grep -E 'uses: .*@v[0-9]'` returns no hits. A tampered archive makes the script abort.
 - **Evidence artefact:** Workflows, script, Dependabot PRs
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-012
 **Retain CI evidence for ≥ 12 months**
@@ -198,7 +198,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   2. Create a monthly workflow that archives the month's reports as a release asset or in WORM storage. Alternatively, set artefact retention to the maximum and additionally export.
 - **Acceptance criterion:** For every month of the observation period there is a test report that shows the C5 tests (encryption, shredding, integrity).
 - **Evidence artefact:** Monthly archives of the test reports
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### OPS / PSS / SIM — Vulnerabilities and incidents
 
@@ -217,7 +217,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   4. Describe the incident workflow for the library: triage, fix, advisory, post-mortem.
 - **Acceptance criterion:** For every vulnerability, the report date, severity, deadline and remediation date are traceable via advisories or issues.
 - **Evidence artefact:** `SECURITY.md`, advisory and alert history
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### CRY / COS — Transmission and cryptographic procedures
 
@@ -238,7 +238,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   4. Document TLS minimum version 1.2 (1.3 recommended, according to TR-02102-2).
 - **Acceptance criterion:** A C5 event store with an unencrypted database connection to a non-localhost host does not start (test).
 - **Evidence artefact:** Tests, documentation
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-019
 **Crypto change procedure, crypto inventory, PQC plan**
@@ -250,7 +250,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   3. Describe the workflow of an algorithm change: new `es_enc` version, reading both versions, migration.
 - **Acceptance criterion:** A documented, tested workflow for DEK compromise exists, as does a dated crypto inventory.
 - **Evidence artefact:** Documentation, test
-- **Status:** open
+- **Status:** done (PR #8) – re-encryption in place is not possible (events are immutable): rotate, then erase and re-write if needed
 
 ### OPS — Logging
 
@@ -267,7 +267,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   4. Test: produce error paths with a personal test datum and check the log for its absence.
 - **Acceptance criterion:** No test datum (name, IBAN) appears in the log in any error path. CI proves this.
 - **Evidence artefact:** Test, documentation
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-015
 **Persistently anchor the audit chain + monitoring**
@@ -280,7 +280,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Acceptance criterion:** A chain spanning a restart can be verified without gaps (test). The daily verification produces a dated result.
 - **Evidence artefact:** Daily verification logs, test
 - **Dependency:** – (the anchor store is independent of the audit store from T-018)
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-017
 **CSPRNG for all generated identifiers**
@@ -289,7 +289,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Implementation:** Switch to `randomUUID()` or `randomInt()` from `node:crypto`. The lint rule from T-008 prevents regressions.
 - **Acceptance criterion:** `grep -rn "Math.random" src` returns no hits.
 - **Evidence artefact:** Commit, lint rule
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### PSS / PI — Customer interface
 
@@ -304,7 +304,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 - **Acceptance criterion:** A customer only sees entries relating to their data (negative test). Entries cannot be modified, not even via SQL without the admin role.
 - **Evidence artefact:** Table, tests, API documentation
 - **Dependency:** T-003, T-004
-- **Status:** open
+- **Status:** done (PR #8)
 
 ### T-020
 **Integrity proof for data exports**
@@ -316,7 +316,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
   3. Format description (JSON Schema) in `docs/`.
 - **Acceptance criterion:** A modified export file is rejected by `verifyExport()` (test).
 - **Evidence artefact:** Test, JSON Schema
-- **Status:** open
+- **Status:** done (PR #8) – HMAC with a data key; KMS signatures not needed
 
 ## Additional criteria (extension)
 

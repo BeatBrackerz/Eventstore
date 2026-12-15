@@ -1,6 +1,6 @@
 # C5 Audit — @beatbrackerz/eventstore · As of 2026-12-15 · Commit 0989a07
 
-> Evidence references updated on 2026-12-15 to the restructured source layout (hexagonal architecture, see `ARCHITECTURE.md`); the findings themselves are unchanged.
+> **Baseline** (sections *Overview* and *Findings by domain*): state of v1.6.0, commit `2a582f3`; its evidence references point to that commit. The measures of the roadmap (M0–M3) were implemented afterwards – see **[Re-assessment](#re-assessment-after-implementing-m0m3)**, whose references point to the current code.
 
 Gap analysis against BSI C5:2025. Every statement "implemented" is backed by a reference `path:line`. Anything that cannot be evidenced in the repo is considered *not evidenced*. Criteria are referenced only by ID and title, not quoted. Measures: [C5-TODO.md](C5-TODO.md), milestones: [C5-ROADMAP.md](C5-ROADMAP.md), technical description of the compliance mode: [../docs/C5.md](../docs/C5.md).
 
@@ -40,7 +40,54 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 4. **CRY-09/10 (CRITICAL):** `LocalKeyProvider` (KEK in process memory) can be used in production in C5 mode without anything warning or blocking.
 5. **DEV-03/10/13:** Change and approval gates are not evidenced (no PR template, branch protection not verifiable, release without approval), and there is no SBOM.
 
-## Findings by domain
+## Re-assessment after implementing M0–M3
+
+State after the implementation of all code measures T-001 … T-020 (pull request #8). Baseline ratings are kept above for traceability. The maturity of most controls is now 3 (implemented and enforced); the evidence rating stays **E1** until the automated evidence has accumulated over the observation period (monthly evidence archive, release SBOMs and attestations, audit trail) – that is milestone M4. Some controls also need repository settings that only an administrator can make (marked ⚙).
+
+| Domain | Criteria in scope | 🟢 | 🟡 | 🔴 | n/a | Type-2-capable |
+|---|---|---|---|---|---|---|
+| DEV | 12 | 3 | 9 | 0 | 2 | 3 |
+| OPS | 11 | 0 | 11 | 0 | 13 | 0 |
+| IAM | 3 | 0 | 3 | 0 | 6 | 0 |
+| CRY | 16 | 0 | 16 | 0 | 3 | 0 |
+| COS | 2 | 0 | 2 | 0 | 6 | 0 |
+| PSS | 4 | 0 | 4 | 0 | 7 | 0 |
+| PI | 2 | 0 | 2 | 0 | 1 | 0 |
+| AM | 2 | 0 | 2 | 0 | – | 0 |
+| SIM | 1 | 0 | 1 | 0 | – | 0 |
+| **Total** | **53** | **3** | **50** | **0** | **38** | **3** |
+
+| Criterion | Baseline | Now | Evidence (current code) | Open |
+|---|---|---|---|---|
+| DEV-01 | 🔴 1/E1 | 🟡 3/E1 | `docs/SECURE-CODING.md`; lint gate `.github/workflows/ci.yml:40`, `.oxlintrc.json`; `test/unit/secure-coding.test.ts:20`; `test/unit/architecture.test.ts:51` | E2 via evidence archive |
+| DEV-03 | 🔴 1/E0 | 🟡 2/E1 | `.github/pull_request_template.md`, `.github/CODEOWNERS`, `compliance/evidence/ruleset-main.json`, `CONTRIBUTING.md:45` | ⚙ import the ruleset |
+| DEV-06 | 🔴 0/E0 | 🟡 2/E1 | Risk assessment and rollback in `.github/pull_request_template.md` | enforced by review only |
+| DEV-07 | 🟡 2/E1 | 🟡 3/E1 | CodeQL `.github/workflows/codeql.yml:32`; test reports `.github/workflows/ci.yml:53`; archive `.github/workflows/evidence.yml:8` | ⚙ required checks (ruleset); E2 from the archive |
+| DEV-08 | 🟡 2/E1 | 🟡 2/E1 | Build provenance `.github/workflows/publish.yml:63` | ⚙ signed commits (ruleset) |
+| DEV-10 | 🔴 1/E1 | 🟡 2/E1 | `environment: release` `.github/workflows/publish.yml:18`; approval criteria `CONTRIBUTING.md:45` | ⚙ required reviewers of the environment |
+| DEV-13 | 🔴 0/E0 | 🟡 3/E1 | SBOM per release `package.json:136` (`@semantic-release/exec`), release asset; toolchain SBOM `.github/workflows/ci.yml:241` | E2 from the first release |
+| DEV-14 | 🟡 2/E1 | 🟡 3/E1 | Actions pinned to SHAs, images to digests (all workflows); PostgREST checksum `scripts/integration-env.sh:52` | image digests updated by hand (Dependabot covers actions) |
+| DEV-15 | 🔴 0/E0 | 🟡 2/E1 | Emergency change procedure `CONTRIBUTING.md:45` | evidence when used |
+| OPS-10/11 | 🟡 2/E1 | 🟡 3/E1 | `ILogger` port, redaction `src/app/logging.ts:13`; ES errors without values `src/adapters/elasticsearch/ElasticsearchReadModelStore.ts:71`; test `test/unit/Compliance.test.ts:391` | – |
+| OPS-14 | 🟡 2/E1 | 🟡 3/E1 | Chain continues across restarts `src/app/compliance/HashChainedAuditSink.ts:21`; `verifyAuditTrail` `src/app/compliance/ComplianceService.ts:126`; append-only table `sql/eventstore.sql:187`; tests `test/unit/Compliance.test.ts:433`, `test/integration/roles.test.ts:73` | operator: daily verification job |
+| OPS-17 | 🟡 2/E1 | 🟡 3/E1 | `onAuditFailure`, fail-closed `src/app/compliance/ComplianceRuntime.ts:199`; test `test/unit/Compliance.test.ts:454` | operator: alerting |
+| OPS-18, PSS-03, SIM-01 | 🔴 1/E1 | 🟡 2/E1 | `SECURITY.md:21` (CVSS 4.0 deadlines, advisories), `SECURITY.md:38` (incidents); Dependabot daily | evidence when used; CSAF (additional) |
+| OPS-25, PSS-02 | 🟡 2/E1 | 🟡 3/E1 | CodeQL, Gitleaks `.github/workflows/ci.yml:225`, `npm audit` gate | ⚙ GitHub secret scanning + push protection |
+| OPS-29 | 🟡 2/E1 | 🟡 3/E1 | Support matrix with end-of-life dates in `SECURITY.md` | – |
+| OPS-30/31 | 🔴 1/E0 | 🟡 3/E1 | Tenant separation `src/app/compliance/ComplianceRuntime.ts:176`, read models `src/app/ReadModels.ts:58`, `sql/tenant-rls.sql:15`; negative tests `test/unit/Compliance.test.ts:344`, `test/integration/roles.test.ts:97` | operator: tenant context, RLS on read models |
+| IAM-01/06 | 🔴 1/E1 | 🟡 3/E1 | `sql/roles.sql:39`, `sqlRoles` `src/adapters/sql/schema.ts:134`; negative tests `test/integration/roles.test.ts:59` | operator: use the roles instead of `service_role` |
+| IAM-07, PSS-04 | 🟡 2/E1 | 🟡 3/E1 | Audit store `src/adapters/sql/SqlAuditSink.ts:10`, `src/adapters/supabase/SupabaseAuditSink.ts:9`; customer query `src/app/compliance/ComplianceService.ts:118`; test `test/unit/Compliance.test.ts:467` | operator: approval process for provider access |
+| CRY-01 (AC), CRY-02, CRY-13 | 🔴 1/E0 | 🟡 2/E1 | Crypto inventory, PQC note and algorithm change procedure in `docs/C5.md`; `rotateDataKey` `src/app/compliance/ComplianceService.ts:68`, `src/app/compliance/KeyManager.ts:105`; test `test/unit/Compliance.test.ts:418` | annual review |
+| CRY-04, COS-08 | 🔴 1/E1 | 🟡 3/E1 | TLS enforcement `src/app/compliance/ComplianceRuntime.ts:140`, driver detection `src/adapters/shared/transport.ts:11`; test `test/unit/transport.test.ts:61` | – |
+| CRY-06 | 🟡 3/E1 | 🟡 3/E1 | No `Math.random` anywhere, enforced by `test/unit/secure-coding.test.ts:20` | – |
+| CRY-09/10 | 🟡 2/E1 | 🟡 3/E1 | LocalKeyProvider refused `src/app/compliance/ComplianceRuntime.ts:106`; test `test/unit/Compliance.test.ts:64` | – |
+| PI-01 | 🟡 3/E1 | 🟡 3/E1 | Export with HMAC `src/app/compliance/ComplianceService.ts:101`, `verifyExport` `src/app/compliance/ComplianceService.ts:110`; test `test/unit/Compliance.test.ts:488` | – |
+| PI-03 | 🟡 2/E1 | 🟡 3/E1 | `erase` with proof `src/app/compliance/ComplianceService.ts:51`, read models `src/app/ProjectionEngine.ts:238`, no resurrection on rebuild `src/app/ProjectionEngine.ts:326`; test `test/unit/Compliance.test.ts:74` | operator: backup retention vs. deletion deadlines |
+| AM-04 | 🔴 1/E1 | 🟡 3/E1 | SBOMs (see DEV-13) | – |
+
+All other criteria keep their baseline rating. The remaining path to 🟢 is evidence over time (M4) and the organisational measures O-001 … O-009, plus the three repository settings marked ⚙ (see `C5-ROADMAP.md`, *Status*).
+
+## Findings by domain (baseline)
 
 ### DEV — Development
 
