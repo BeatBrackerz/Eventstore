@@ -101,3 +101,92 @@ jobs:
 
       - name: Integration tests
         run: npm run test:integration
+
+  databases:
+    name: Database adapters (MySQL, SQL Server, PostgreSQL, MongoDB, CouchDB, DynamoDB, Firestore, Redis)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: es_it
+        ports:
+          - 3306:3306
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 30
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Es-it-Passw0rd
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Es-it-Passw0rd -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+      couchdb:
+        image: couchdb:3
+        env:
+          COUCHDB_USER: admin
+          COUCHDB_PASSWORD: admin
+        ports:
+          - 5984:5984
+      dynamodb:
+        image: amazon/dynamodb-local
+        ports:
+          - 8000:8000
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      EVENTSTORE_IT_DATABASES_REQUIRED: "true"
+      EVENTSTORE_IT_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      EVENTSTORE_IT_MYSQL_URL: mysql://root:root@127.0.0.1:3306/es_it
+      EVENTSTORE_IT_MSSQL_URL: Server=localhost,1433;Database=master;User Id=sa;Password=Es-it-Passw0rd;Encrypt=false;TrustServerCertificate=true
+      EVENTSTORE_IT_MONGO_URL: mongodb://localhost:27017/?replicaSet=rs0&directConnection=true
+      EVENTSTORE_IT_COUCHDB_URL: http://admin:admin@localhost:5984
+      EVENTSTORE_IT_DYNAMODB_URL: http://localhost:8000
+      EVENTSTORE_IT_FIRESTORE_HOST: localhost:8080
+      EVENTSTORE_IT_REDIS_URL: redis://localhost:6379
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Transactions need a replica set and the emulator needs a command: started outside the services
+      - name: Start MongoDB (replica set) and the Firestore emulator
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          docker run -d --name firestore -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
+            gcloud emulators firestore start --host-port=0.0.0.0:8080
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Wait for MongoDB and Firestore
+        run: |
+          for i in $(seq 60); do docker exec mongo mongosh --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }" && break; sleep 2; done
+          for i in $(seq 60); do docker exec mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true && break; sleep 2; done
+          for i in $(seq 90); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 2; done
+
+      - name: Database adapter tests
+        run: npm run test:databases
