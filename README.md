@@ -42,6 +42,7 @@ flowchart LR
 - [Read side: projections and read models (CQRS)](#read-side-projections-and-read-models-cqrs)
 - [Elasticsearch (optional)](#elasticsearch-optional)
 - [Other databases](#other-databases) – PostgreSQL, MySQL, SQLite, SQL Server, MongoDB, DynamoDB, Firestore, Redis, CouchDB
+- [Compliance mode (BSI C5)](#compliance-mode-bsi-c5) – encryption, crypto-shredding, audit trail
 - [Supabase database: setup and optimizations](#supabase-database-setup-and-optimizations) – incl. [monthly partitions](#monthly-partitions-optional) and [audit logging](#immutable-events-and-audit-logging-optional)
 - [Caching & consistency of aggregate reads](#caching--consistency-of-aggregate-reads)
 - [Performance](#performance)
@@ -642,6 +643,41 @@ CouchDB has no transactions. Each append writes one document per aggregate; its 
 ### Tests against your database
 
 `npm run test:databases` runs the same contract (appends, concurrency, snapshots, `readAll`, projections) against every database configured in the environment – see `test/integration/databases.test.ts` for the variables. CI runs it against MySQL 8.4, SQL Server 2022, PostgreSQL 17, MongoDB 8, CouchDB 3, DynamoDB Local, the Firestore emulator and Redis 7.
+
+## Compliance mode (BSI C5)
+
+`compliance: { mode: 'c5', ... }` – accepted by `createEventStore`, every `create...EventStore` factory and `new EventStore` – adds the technical controls a cloud service needs for [BSI C5](https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/kriterienkatalog-c5_node.html). Criteria mapping, shared responsibility and recurring duties: **[docs/C5.md](docs/C5.md)**; gap analysis, measures and roadmap: [compliance/](compliance/C5-AUDIT.md).
+
+```typescript
+import {KMS} from '@aws-sdk/client-kms';
+import {AwsKmsKeyProvider, HashChainedAuditSink, JsonLinesAuditSink, SupabaseKeyStore} from '@beatbrackerz/eventstore';
+
+const eventStore = createEventStore({
+  supabase,
+  compliance: {
+    mode: 'c5',
+    keyProvider: new AwsKmsKeyProvider(new KMS({ region: 'eu-central-1' }), { keyId: process.env.KMS_KEY_ARN! }),
+    keyStore: new SupabaseKeyStore(supabase),                    // or SqlKeyStore, MongoKeyStore, DynamoDbKeyStore, ...
+    audit: new HashChainedAuditSink(new JsonLinesAuditSink()),   // tamper-evident JSON lines for your SIEM
+    actor: () => requestContext.getStore()?.userId,
+    keyScope: s => s.metadata?.subject_id ? `subject:${s.metadata.subject_id}` : `aggregate:${s.aggregate_type}:${s.aggregate_id}`,
+    classification: { default: 'confidential', eventTypes: { ProductPublished: 'public' } },
+  },
+});
+
+await eventStore.compliance!.shred({ scope: 'subject:4f1c…' });   // crypto-shredding (GDPR erasure)
+await eventStore.compliance!.rotateKeyEncryptionKeys();            // after a KEK rotation
+await eventStore.compliance!.verifyAggregate(id, 'order');         // integrity check
+await eventStore.compliance!.exportAggregate(id, 'order');         // decrypted export (data access/portability)
+```
+
+- **Encryption at rest:** envelope encryption with AES-256-GCM (BSI TR-02102-1). One data key per scope (aggregate by default; data subject or tenant via `keyScope`), wrapped by a key in **AWS KMS, Azure Key Vault / Managed HSM, Google Cloud KMS or HashiCorp Vault Transit**. Payload and metadata of events, snapshot state and shared (Redis) cache entries are stored encrypted; `type`, aggregate ids, sequence, time and `created_by` stay readable for queries and accountability – keep personal data out of them.
+- **Integrity:** ciphertext is bound to its event (aggregate, type, version, creator); changed or moved data throws `IntegrityError` and is audited.
+- **Crypto-shredding:** `shred()` destroys a scope's keys – its events read as `{}` with `metadata.es_shredded = true`, snapshots are deleted, caches cleared; projections and replays keep working.
+- **Audit trail:** appends, reads, snapshots, key lifecycle, integrity failures and exports – never contents. `HashChainedAuditSink` chains entries with SHA-256 (`verifyAuditChain`).
+- **Fail-closed:** without key provider, key store and audit sink the store does not start; failing audit writes fail the operation.
+- **Key stores** for every backend: `SupabaseKeyStore` (table `es_keys` from `sql/eventstore.sql`, service role only), `SqlKeyStore` (`es_keys` from `ensureSqlSchema`), `MongoKeyStore`, `DynamoDbKeyStore`, `FirestoreKeyStore`, `RedisKeyStore`, `CouchDbKeyStore`.
+- Read models hold decrypted data: protect them with the database's own access control, and rebuild affected projections after shredding.
 
 ## Supabase database: setup and optimizations
 

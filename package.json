@@ -18,7 +18,11 @@
     "couchdb",
     "dynamodb",
     "firestore",
-    "redis"
+    "redis",
+    "encryption",
+    "bsi-c5",
+    "crypto-shredding",
+    "gdpr"
   ],
   "type": "module",
   "main": "./dist/cjs/index.js",
@@ -39,7 +43,8 @@
   },
   "files": [
     "dist",
-    "sql"
+    "sql",
+    "docs"
   ],
   "sideEffects": false,
   "engines": {

@@ -4,3 +4,6 @@ export * from './IEventRepository.js';
 export * from './ISequenceRepository.js';
 export * from './ISnapshotRepository.js';
 export * from './IReadModelStore.js';
+export * from './IKeyProvider.js';
+export * from './IKeyStore.js';
+export * from './IAuditSink.js';

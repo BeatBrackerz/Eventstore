@@ -4,3 +4,4 @@ export * from './SqlEventRepository.js';
 export * from './SqlSequenceRepository.js';
 export * from './SqlSnapshotRepository.js';
 export * from './SqlReadModelStore.js';
+export * from './SqlKeyStore.js';

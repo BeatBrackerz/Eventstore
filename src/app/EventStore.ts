@@ -28,6 +28,7 @@ import type {
     LoadedStream,
     ReadAllResult
 } from "../ports/index.js";
+import {type ComplianceConfig, ComplianceRuntime, ComplianceService} from "./compliance/Compliance.js";
 import {AggregateCache, type AggregateRef, type Freshness, lastSequence, sliceStream, type StreamEntry} from "./AggregateCache.js";
 import {cloneJson, SingleFlight} from "./SingleFlight.js";
 import {type ProjectionDefinition, ProjectionEngine, type ProjectionOptions, ReadModels} from "./ProjectionEngine.js";
@@ -45,6 +46,8 @@ export interface EventStoreConfig {
     readModelStore?: IReadModelStore; // Default store of projections and read model queries
     projections?: readonly ProjectionDefinition[];
     projectionOptions?: ProjectionOptions;
+    /** Encryption, crypto-shredding and audit trail for BSI C5 (see docs/C5.md) */
+    compliance?: ComplianceConfig;
 }
 
 /**
@@ -59,7 +62,19 @@ export class EventStore {
     private readonly cache: AggregateCache;
     private readonly flights = new SingleFlight();
 
-    constructor(private readonly config: EventStoreConfig) {
+    /** Crypto-shredding, key rotation, integrity checks and export (only with `compliance`) */
+    readonly compliance?: ComplianceService;
+
+    private readonly config: EventStoreConfig;
+
+    constructor(config: EventStoreConfig) {
+        if (config.compliance) {
+            const runtime = new ComplianceRuntime(config.compliance);
+            config = { ...config, ...runtime.apply(config) };
+            this.compliance = new ComplianceService(runtime, config.eventRepository, config.snapshotRepository,
+                target => target ? this.clearAggregateCache(target.aggregateId, target.aggregateType) : this.cache.clear());
+        }
+        this.config = config;
         this.cache = new AggregateCache(config.cacheService, config.cache);
         this.projections = new ProjectionEngine(
             config.eventRepository,
@@ -948,6 +963,7 @@ export interface EventStoreBuilderConfig {
     projections?: readonly ProjectionDefinition[]; // Projections keeping read models up to date
     readModelStore?: IReadModelStore; // Default store of read models (default: tables in Supabase)
     projectionOptions?: ProjectionOptions;
+    compliance?: ComplianceConfig; // Encryption, crypto-shredding and audit trail for BSI C5
 }
 
 /**
@@ -975,6 +991,7 @@ export function createEventStore(config: EventStoreBuilderConfig): EventStore {
         readModelStore: config.readModelStore ?? new SupabaseReadModelStore(config.supabase, { pageSize: config.pageSize }),
         projections: config.projections,
         projectionOptions: config.projectionOptions,
+        compliance: config.compliance,
     });
 }
 
