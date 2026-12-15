@@ -83,6 +83,7 @@ export async function ensureMongoIndexes(client: MongoClientLike, options: Mongo
     await c.events.createIndex({ global_position: 1 }, { unique: true, name: 'position' });
     await c.events.createIndex({ type: 1, global_position: 1 }, { name: 'type' });
     await c.snapshots.createIndex({ aggregate_type: 1, aggregate_id: 1, sequence_number: -1, created_at: -1 }, { name: 'stream' });
+    await c.collection(`${options.collectionPrefix ?? 'es_'}keys`).createIndex({ scope: 1, createdAt: -1 }, { name: 'scope' });
 }
 
 const FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;

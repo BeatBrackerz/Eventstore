@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import {describe, expect, it} from 'vitest';
-import {createCouchDbEventStore, createRedisEventStore, createSqlEventStore, ensureSqlSchema, MemoryReadModelStore, sqliteExecutor, SqlEventRepository, SqlReadModelStore, SqlSequenceRepository, SqlSnapshotRepository} from '../../src/index.js';
+import {createCouchDbEventStore, createRedisEventStore, createSqlEventStore, ensureSqlSchema, MemoryReadModelStore, sqliteExecutor, SqlEventRepository, SqlKeyStore, SqlReadModelStore, SqlSequenceRepository, SqlSnapshotRepository} from '../../src/index.js';
 import {backendContract} from '../support/contract.js';
 
 backendContract('SQLite (node:sqlite)', async () => {
@@ -14,6 +14,7 @@ backendContract('SQLite (node:sqlite)', async () => {
         sequenceRepository: new SqlSequenceRepository(executor),
         snapshotRepository: new SqlSnapshotRepository(executor),
         readModelStore: new SqlReadModelStore(executor),
+        keyStore: new SqlKeyStore(executor),
         close: async () => db.close(),
     };
 });

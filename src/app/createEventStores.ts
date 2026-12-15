@@ -7,6 +7,7 @@ import {type MongoAdapterOptions, type MongoClientLike, MongoEventRepository, Mo
 import {type RedisCommandClientLike, RedisEventRepository, type RedisEventStoreOptions, RedisSequenceRepository, RedisSnapshotRepository} from "../adapters/redis/index.js";
 import {type SqlExecutor, SqlEventRepository, SqlReadModelStore, SqlSequenceRepository, SqlSnapshotRepository} from "../adapters/sql/index.js";
 import {createCacheService, EventStore} from "./EventStore.js";
+import type {ComplianceConfig} from "./compliance/Compliance.js";
 import type {ProjectionDefinition, ProjectionOptions} from "./ProjectionEngine.js";
 
 /**
@@ -19,6 +20,7 @@ export interface EventStoreOptions {
     /** Default store of read models (SQL and MongoDB: their own database; others: required for projections) */
     readModelStore?: IReadModelStore;
     projectionOptions?: ProjectionOptions;
+    compliance?: ComplianceConfig; // Encryption, crypto-shredding and audit trail for BSI C5 (see docs/C5.md)
 }
 
 interface Repositories {
@@ -39,6 +41,7 @@ function assemble(name: string, repositories: Repositories, options: EventStoreO
         readModelStore: store,
         projections: options.projections,
         projectionOptions: options.projectionOptions,
+        compliance: options.compliance,
     });
 }
 

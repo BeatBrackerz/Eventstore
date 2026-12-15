@@ -14,3 +14,7 @@ export * from './couchdb/index.js';
 export * from './dynamodb/index.js';
 export * from './redis/index.js';
 export * from './firestore/index.js';
+export * from './audit/index.js';
+export * from './SupabaseKeyStore.js';
+export * from './MemoryKeyStore.js';
+export * from './kms/index.js';

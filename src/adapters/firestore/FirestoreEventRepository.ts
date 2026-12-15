@@ -13,6 +13,8 @@ export interface FirestoreLike {
 
 export interface FirestoreDocRefLike {
     get(): Promise<{ exists: boolean; data(): any }>;
+    create(data: any): Promise<unknown>;
+    update(data: any): Promise<unknown>;
     delete(): Promise<unknown>;
 }
 

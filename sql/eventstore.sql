@@ -141,6 +141,21 @@ create table if not exists public.es_projections (
 
 alter table public.es_projections enable row level security;
 
+-- Wrapped data encryption keys of the compliance mode (C5): deleting a scope's rows makes its
+-- encrypted events and snapshots unreadable (crypto-shredding). Only the server (service role).
+create table if not exists public.es_keys (
+  key_id uuid not null,
+  scope char(64) not null,
+  wrapped_key text not null,
+  kek_id text not null,
+  created_at timestamp with time zone not null default now(),
+  constraint es_keys_pkey primary key (key_id)
+);
+
+create index if not exists es_keys_scope_idx on public.es_keys (scope, created_at);
+
+alter table public.es_keys enable row level security;
+
 do $$
 declare
   v_table text;
@@ -1483,9 +1498,11 @@ begin
       if v_role = 'service_role' then
         execute format('grant execute on function public.es_read_all, public.es_project, public.es_reset_projection to %I', v_role);
         execute format('grant select on public.es_projection_status to %I', v_role);
+        execute format('grant select, insert, update, delete on public.es_keys to %I', v_role);
       else
         execute format('revoke execute on function public.es_read_all, public.es_project, public.es_reset_projection from %I', v_role);
         execute format('revoke all on public.es_projection_status from %I', v_role);
+        execute format('revoke all on public.es_keys from %I', v_role);
       end if;
     end if;
   end loop;

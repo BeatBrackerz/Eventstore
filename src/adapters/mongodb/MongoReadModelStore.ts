@@ -108,7 +108,7 @@ export class MongoReadModelStore implements IReadModelStore {
     }
 
     private collection(name: string) {
-        if (['events', 'streams', 'log', 'snapshots', 'projections'].some(c => name === `${this.prefix}${c}`)) throw new EventStoreError(`${name} is not a read model collection`);
+        if (['events', 'streams', 'log', 'snapshots', 'projections', 'keys'].some(c => name === `${this.prefix}${c}`)) throw new EventStoreError(`${name} is not a read model collection`);
         return this.c.collection(mongoName(name));
     }
 }

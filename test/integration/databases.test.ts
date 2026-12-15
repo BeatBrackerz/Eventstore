@@ -15,6 +15,7 @@ import {
     ensureSqlSchema,
     type SqlExecutor,
     SqlEventRepository,
+    SqlKeyStore,
     SqlReadModelStore,
     SqlSequenceRepository,
     SqlSnapshotRepository,
@@ -24,7 +25,7 @@ const env = process.env;
 const required = env.EVENTSTORE_IT_DATABASES_REQUIRED === 'true';
 const when = <T>(value: string | undefined, setup: (value: string) => Promise<T>) => value || required ? () => setup(value!) : undefined;
 
-const DROP = ['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_it_orders'];
+const DROP = ['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys', 'es_it_orders'];
 
 async function sqlBackend(executor: SqlExecutor, ordersDdl: string, close: () => Promise<void>): Promise<Backend> {
     for (const table of DROP) await executor.query(`DROP TABLE IF EXISTS ${table}`);
@@ -36,6 +37,7 @@ async function sqlBackend(executor: SqlExecutor, ordersDdl: string, close: () =>
         sequenceRepository: new SqlSequenceRepository(executor),
         snapshotRepository: new SqlSnapshotRepository(executor),
         readModelStore: new SqlReadModelStore(executor),
+        keyStore: new SqlKeyStore(executor),
         close,
     };
 }
@@ -64,20 +66,21 @@ backendContract('SQL Server (mssql)', when(env.EVENTSTORE_IT_MSSQL_URL, async ur
 
 backendContract('Redis Streams (ioredis)', when(env.EVENTSTORE_IT_REDIS_URL, async url => {
     const {Redis} = await import('ioredis');
-    const {RedisEventRepository, RedisSequenceRepository, RedisSnapshotRepository} = await import('../../src/index.js');
+    const {RedisKeyStore, RedisEventRepository, RedisSequenceRepository, RedisSnapshotRepository} = await import('../../src/index.js');
     const redis = new Redis(url);
     const options = { keyPrefix: `{es-it-${Date.now()}}:` };
     return {
         eventRepository: new RedisEventRepository(redis, options),
         sequenceRepository: new RedisSequenceRepository(redis, options),
         snapshotRepository: new RedisSnapshotRepository(redis, options),
+        keyStore: new RedisKeyStore(redis, options),
         close: async () => { redis.disconnect(); },
     };
 }));
 
 backendContract('MongoDB (mongodb)', when(env.EVENTSTORE_IT_MONGO_URL, async url => {
     const {MongoClient} = await import('mongodb');
-    const {ensureMongoIndexes, MongoEventRepository, MongoReadModelStore, MongoSequenceRepository, MongoSnapshotRepository} = await import('../../src/index.js');
+    const {ensureMongoIndexes, MongoKeyStore, MongoEventRepository, MongoReadModelStore, MongoSequenceRepository, MongoSnapshotRepository} = await import('../../src/index.js');
     const client = await new MongoClient(url).connect();
     const options = { database: `es_it_${Date.now()}` };
     await ensureMongoIndexes(client, options);
@@ -86,13 +89,14 @@ backendContract('MongoDB (mongodb)', when(env.EVENTSTORE_IT_MONGO_URL, async url
         sequenceRepository: new MongoSequenceRepository(client, options),
         snapshotRepository: new MongoSnapshotRepository(client, options),
         readModelStore: new MongoReadModelStore(client, options),
+        keyStore: new MongoKeyStore(client, options),
         close: async () => { await client.db(options.database).dropDatabase(); await client.close(); },
     };
 }));
 
 backendContract('CouchDB (nano)', when(env.EVENTSTORE_IT_COUCHDB_URL, async url => {
     const {default: nano} = await import('nano');
-    const {CouchDbEventRepository, CouchDbSequenceRepository, CouchDbSnapshotRepository} = await import('../../src/index.js');
+    const {CouchDbKeyStore, CouchDbEventRepository, CouchDbSequenceRepository, CouchDbSnapshotRepository} = await import('../../src/index.js');
     const server = nano(url);
     const name = `es_it_${Date.now()}`;
     await server.db.create(name);
@@ -101,6 +105,7 @@ backendContract('CouchDB (nano)', when(env.EVENTSTORE_IT_COUCHDB_URL, async url 
         eventRepository: new CouchDbEventRepository(db),
         sequenceRepository: new CouchDbSequenceRepository(db),
         snapshotRepository: new CouchDbSnapshotRepository(db),
+        keyStore: new CouchDbKeyStore(db),
         close: async () => { await server.db.destroy(name); },
     };
 }), { projections: false });
@@ -108,7 +113,7 @@ backendContract('CouchDB (nano)', when(env.EVENTSTORE_IT_COUCHDB_URL, async url 
 backendContract('DynamoDB (@aws-sdk/lib-dynamodb)', when(env.EVENTSTORE_IT_DYNAMODB_URL, async endpoint => {
     const {CreateTableCommand, DeleteTableCommand, DynamoDBClient} = await import('@aws-sdk/client-dynamodb');
     const {DynamoDBDocument} = await import('@aws-sdk/lib-dynamodb');
-    const {DynamoDbEventRepository, DynamoDbSequenceRepository, DynamoDbSnapshotRepository, dynamoDbTableDefinition} = await import('../../src/index.js');
+    const {DynamoDbKeyStore, DynamoDbEventRepository, DynamoDbSequenceRepository, DynamoDbSnapshotRepository, dynamoDbTableDefinition} = await import('../../src/index.js');
     const client = new DynamoDBClient({ endpoint, region: 'eu-central-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
     const options = { tableName: `es_it_${Date.now()}` };
     await client.send(new CreateTableCommand(dynamoDbTableDefinition(options.tableName)));
@@ -117,6 +122,7 @@ backendContract('DynamoDB (@aws-sdk/lib-dynamodb)', when(env.EVENTSTORE_IT_DYNAM
         eventRepository: new DynamoDbEventRepository(db, options),
         sequenceRepository: new DynamoDbSequenceRepository(db, options),
         snapshotRepository: new DynamoDbSnapshotRepository(db, options),
+        keyStore: new DynamoDbKeyStore(db, options),
         close: async () => { await client.send(new DeleteTableCommand({ TableName: options.tableName })); client.destroy(); },
     };
 }));
@@ -124,13 +130,14 @@ backendContract('DynamoDB (@aws-sdk/lib-dynamodb)', when(env.EVENTSTORE_IT_DYNAM
 backendContract('Firestore (@google-cloud/firestore)', when(env.EVENTSTORE_IT_FIRESTORE_HOST, async host => {
     process.env.FIRESTORE_EMULATOR_HOST = host;
     const {Firestore} = await import('@google-cloud/firestore');
-    const {FirestoreEventRepository, FirestoreSequenceRepository, FirestoreSnapshotRepository} = await import('../../src/index.js');
+    const {FirestoreKeyStore, FirestoreEventRepository, FirestoreSequenceRepository, FirestoreSnapshotRepository} = await import('../../src/index.js');
     const db = new Firestore({ projectId: 'es-it' });
     const options = { collectionPrefix: `es_it_${Date.now()}_` };
     return {
         eventRepository: new FirestoreEventRepository(db, options),
         sequenceRepository: new FirestoreSequenceRepository(db, options),
         snapshotRepository: new FirestoreSnapshotRepository(db, options),
+        keyStore: new FirestoreKeyStore(db, options),
         close: () => db.terminate(),
     };
 }));

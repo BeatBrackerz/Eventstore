@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {
     type CreateEventInput,
@@ -6,6 +7,9 @@ import {
     type IReadModelStore,
     type ISequenceRepository,
     type ISnapshotRepository,
+    type IKeyStore,
+    LocalKeyProvider,
+    MemoryAuditSink,
     MemoryReadModelStore,
     NoOpCacheService,
     type ProjectionDefinition,
@@ -18,6 +22,8 @@ export interface Backend {
     snapshotRepository: ISnapshotRepository;
     /** A store for read models in the same database, if the backend has one */
     readModelStore?: IReadModelStore;
+    /** Store of wrapped data keys (compliance mode) in the same database */
+    keyStore?: IKeyStore;
     close?(): Promise<void>;
 }
 
@@ -150,6 +156,53 @@ export function backendContract(name: string, setup: (() => Promise<Backend>) | 
             expect(await readModels.commit({ projection: definition.name, version: 1, expected: START_POSITION, next: checkpoint!.position, changes: [] })).toBe(false);
             await projected.projections.catchUp();
             expect(Number((await projected.readModels.get<Record<string, unknown>>(collection, o1))!.items)).toBe(2);
+        });
+
+        it('stores, finds, re-wraps and shreds data keys', async () => {
+            const keys = backend.keyStore;
+            if (!keys) return;
+            const run6 = randomUUID().slice(0, 8);
+            const scope = `${prefix}`.padEnd(64, '0').slice(0, 64), other = `${prefix}x`.padEnd(64, '1').slice(0, 64);
+            const key = (n: number, s = scope) => ({ keyId: `${run6}-0000-4000-8000-${String(n).padStart(12, '0')}`, scope: s, wrappedKey: `w${n}`, kekId: 'k1', createdAt: new Date(Date.UTC(2026, 0, n)).toISOString() });
+            await keys.create(key(1));
+            await keys.create(key(2));
+            await keys.create(key(3, other));
+            expect(await keys.get(key(1).keyId)).toEqual(key(1));
+            expect((await keys.findLatest(scope))?.keyId).toBe(key(2).keyId);
+            await keys.update({ ...key(1), wrappedKey: 'rewrapped', kekId: 'k2' });
+            expect(await keys.get(key(1).keyId)).toMatchObject({ wrappedKey: 'rewrapped', kekId: 'k2' });
+            const listed: string[] = [];
+            for (let after: string | undefined, page; (page = await keys.list(after, 2)).length; after = page.at(-1)!.keyId) listed.push(...page.map(k => k.keyId));
+            expect(listed).toEqual(expect.arrayContaining([key(1).keyId, key(2).keyId, key(3).keyId]));
+            expect([...listed].sort()).toEqual(listed);
+            expect(await keys.deleteScope(scope)).toBe(2);
+            expect(await keys.get(key(1).keyId)).toBeNull();
+            expect(await keys.findLatest(scope)).toBeNull();
+            expect((await keys.findLatest(other))?.keyId).toBe(key(3).keyId);
+        });
+
+        it('runs in C5 mode: encrypted at rest, verified on read, crypto-shredded', async () => {
+            if (!backend.keyStore) return;
+            const audit = new MemoryAuditSink();
+            const c5 = new EventStore({
+                ...backend, cacheService: new NoOpCacheService(),
+                compliance: { mode: 'c5', keyProvider: new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } }), keyStore: backend.keyStore, audit },
+            });
+            const a = id('c5');
+            await c5.appendEvents([ev('Created', a, { name: 'Erika Mustermann' }), ev('Changed', a, { name: 'Erika M.' })]);
+            await c5.createSnapshot({ aggregate_id: a, aggregate_type: 'order', sequence_number: 2, state: { name: 'Erika M.' } });
+
+            const raw = await backend.eventRepository.findEventsByAggregate(a, 'order');
+            expect(JSON.stringify(raw)).not.toContain('Erika');
+            expect(JSON.stringify(await backend.snapshotRepository.findLatestSnapshot(a, 'order'))).not.toContain('Erika');
+            expect((await c5.getAggregateEvents(a, 'order')).map(e => e.payload.name)).toEqual(['Erika Mustermann', 'Erika M.']);
+            expect((await c5.getLatestSnapshot(a, 'order'))?.state).toEqual({ name: 'Erika M.' });
+
+            await c5.compliance!.shred({ aggregateType: 'order', aggregateId: a });
+            expect((await c5.getAggregateEvents(a, 'order')).map(e => e.metadata.es_shredded)).toEqual([true, true]);
+            expect(await c5.getLatestSnapshot(a, 'order')).toBeNull();
+            expect(await c5.compliance!.verifyAggregate(a, 'order')).toMatchObject({ events: 2, shredded: 2, failures: [] });
+            expect(JSON.stringify(audit.entries)).not.toContain('Erika');
         });
     });
 }
