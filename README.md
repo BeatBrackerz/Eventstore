@@ -380,6 +380,8 @@ const one = await eventStore.readModels.get<OrderSummary>('order_summaries', ord
 | `{ in: [...] }` | `in` | `terms` |
 | `search` | `websearch_to_tsquery` on `search.column` (with `search.config`) | `simple_query_string` on `search.fields` |
 
+Filters fail closed: an unknown operator (e.g. `{ ge: 5 }`), an array instead of `{ in: [...] }` or a value that is not a string, finite number, boolean or `null` throws an `EventStoreError` in every store instead of being ignored. Validate request data anyway before building filters from it.
+
 Full-text search needs the collection's search settings:
 
 ```typescript
@@ -540,7 +542,7 @@ The official client satisfies the store's minimal client interface structurally 
 | Autovacuum | `events`: insert-triggered vacuum at 5 %, analyze at 2 % | Append-only tables are frozen in small steps instead of large bursts; current planner statistics |
 | HOT updates | `aggregate_sequences` `fillfactor = 80`, `es_projections` `fillfactor = 50` | Rows updated on every append / batch are rewritten in place without index updates |
 | Indexes | Unique `(aggregate_id, aggregate_type, sequence_number)`, `(type, created_at)`, `(transaction_id, global_position)`; a **notice** for redundant indexes | Every index costs on every append; drop the reported ones |
-| Security | Functions run as the caller (`SECURITY INVOKER`, fixed `search_path`); projection functions and `es_projection_status` only for `service_role`; administration functions only for the table owner; RLS on `es_projections`; a **warning** if `events`, `snapshots` or `aggregate_sequences` are reachable with the anon key | Grants and RLS apply as for direct table access; nothing new is exposed to browsers |
+| Security | Functions run as the caller (`SECURITY INVOKER`, fixed `search_path`); projection functions and `es_projection_status` only for `service_role`; administration functions only for the table owner; RLS on `es_projections` and, when the script creates them, on `events`, `snapshots` and `aggregate_sequences`; `es_project` / `es_reset_projection` refuse event tables and their partitions; a **warning** if `events`, `snapshots` or `aggregate_sequences` are reachable with the anon key | Grants and RLS apply as for direct table access; nothing new is exposed to browsers |
 | Optional | `es_partition_events()`, `es_enable_audit()` / `es_protect_events()` – see [below](#monthly-partitions-optional) | Not enabled by the script; call them once if you want them |
 
 ### The write path
@@ -808,7 +810,7 @@ For tests, `MemoryReadModelStore` keeps read models in memory with the same sema
 - Run the new [`sql/eventstore.sql`](sql/eventstore.sql) – it adds the commit-order columns to `events` (see [upgrading an existing database](#upgrading-an-existing-database)) and the projection functions. Without it, everything works as before; only projections and `readAll` need it.
 - Stored events have two new optional fields, `transaction_id` and `global_position`.
 - New ids are time-ordered UUIDs (v7) instead of random ones. They are still UUIDs; don't derive meaning from them.
-- The script warns if your event tables are reachable with the anon key. Use the service role key on the server and enable RLS.
+- The script warns if your event tables are reachable with the anon key. Use the service role key on the server and enable RLS. New installations get RLS on these tables automatically.
 - New optional functions: `es_partition_events()` for monthly partitions and `es_enable_audit()` for immutable, audited events.
 - `createEventStore` creates a `SupabaseReadModelStore` for `eventStore.readModels`; it sends no requests until used.
 

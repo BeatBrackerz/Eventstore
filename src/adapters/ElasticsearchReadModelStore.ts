@@ -1,8 +1,8 @@
 import {
+    filterConditions,
     comparePositions,
     DEFAULT_QUERY_LIMIT,
     EventStoreError,
-    type FieldFilter,
     keyColumns,
     type ReadModelChange,
     type ReadModelCollection,
@@ -205,7 +205,7 @@ export class ElasticsearchReadModelStore implements IReadModelStore {
         const must: unknown[] = [];
 
         for (const [field, condition] of Object.entries(query.filter ?? {})) {
-            for (const [operator, value] of conditions(condition)) {
+            for (const [operator, value] of filterConditions(field, condition)) {
                 switch (operator) {
                     case 'eq': (value === null ? mustNot : filter).push(value === null ? { exists: { field } } : { term: { [field]: value } }); break;
                     case 'neq': (value === null ? filter : mustNot).push(value === null ? { exists: { field } } : { term: { [field]: value } }); break;
@@ -375,10 +375,6 @@ function withoutPosition(source: unknown): ReadModelRow {
     return row;
 }
 
-function conditions(filter: FieldFilter): Array<[string, unknown]> {
-    if (filter === null || typeof filter !== 'object') return [['eq', filter]];
-    return Object.entries(filter).filter(([, value]) => value !== undefined);
-}
 
 function statusOf(err: unknown): number | undefined {
     const error = err as { meta?: { statusCode?: number }; statusCode?: number } | undefined;

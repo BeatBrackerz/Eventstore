@@ -2,6 +2,9 @@ import {describe, expect, it} from 'vitest';
 import {
     type ElasticsearchClientLike,
     ElasticsearchReadModelStore,
+    EventStoreError,
+    type FieldFilter,
+    filterConditions,
     MemoryReadModelStore,
     type Position,
     type ReadModelChange,
@@ -63,6 +66,20 @@ describe('MemoryReadModelStore', () => {
         const row = await store.get<{ name: string }>(products, { id: 'p1' });
         row!.name = 'changed';
         expect(await store.get(products, { id: 'p1' })).toMatchObject({ name: 'Red Shoe' });
+    });
+});
+
+describe('filterConditions', () => {
+    it('rejects unknown operators and malformed values instead of ignoring them', () => {
+        expect(filterConditions('a', 5)).toEqual([['eq', 5]]);
+        expect(filterConditions('a', { gt: 1, lt: undefined, in: ['x', null] })).toEqual([['gt', 1], ['in', ['x', null]]]);
+        const invalid: unknown[] = [{ ge: 5 }, { foo: 1 }, ['x'], { in: 'x' }, { in: [{}] }, { eq: { a: 1 } }, { gt: NaN }];
+        for (const filter of invalid) expect(() => filterConditions('a', filter as FieldFilter)).toThrow(EventStoreError);
+    });
+
+    it('fails closed in the memory store', async () => {
+        const store = new MemoryReadModelStore();
+        await expect(store.find({ name: 'c' }, { filter: { tenant: { equals: 't1' } as unknown as FieldFilter } })).rejects.toThrow(/unknown operator equals/);
     });
 });
 

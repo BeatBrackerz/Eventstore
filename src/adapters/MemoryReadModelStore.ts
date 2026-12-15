@@ -1,4 +1,5 @@
 import {
+    filterConditions,
     applyChange,
     comparePositions,
     DEFAULT_QUERY_LIMIT,
@@ -61,6 +62,7 @@ export class MemoryReadModelStore implements IReadModelStore {
         let rows = Array.from(this.collections.get(collection.name)?.values() ?? []);
 
         for (const [field, filter] of Object.entries(query.filter ?? {})) {
+            filterConditions(field, filter); // Validate, as the other stores do
             rows = rows.filter(row => matches(row[field], filter));
         }
 

@@ -1,7 +1,7 @@
 import {
+    filterConditions,
     DEFAULT_QUERY_LIMIT,
     EventStoreError,
-    type FieldFilter,
     keyId,
     type ReadModelChange,
     type ReadModelCollection,
@@ -118,7 +118,7 @@ export class SupabaseReadModelStore implements IReadModelStore {
         let builder = this.client.from(collection.name).select('*', withCount ? { count: 'exact' } : undefined);
 
         for (const [field, filter] of Object.entries(query.filter ?? {})) {
-            for (const [operator, value] of conditions(filter)) {
+            for (const [operator, value] of filterConditions(field, filter)) {
                 switch (operator) {
                     case 'eq': builder = value === null ? builder.is(field, null) : builder.eq(field, value); break;
                     case 'neq': builder = value === null ? builder.not(field, 'is', null) : builder.neq(field, value); break;
@@ -190,10 +190,6 @@ export function toStatements(changes: readonly ReadModelChange[]): ProjectStatem
     return statements;
 }
 
-function conditions(filter: FieldFilter): Array<[string, unknown]> {
-    if (filter === null || typeof filter !== 'object') return [['eq', filter]];
-    return Object.entries(filter).filter(([, value]) => value !== undefined);
-}
 
 function missingSchemaHint(error: { code?: string }): string {
     // PGRST205: table not in PostgREST's schema cache, 42P01: undefined_table
