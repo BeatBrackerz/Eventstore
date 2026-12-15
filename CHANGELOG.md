@@ -1,3 +1,9 @@
+# [1.6.0](https://github.com/beatbrackerz/eventstore/compare/v1.5.0...v1.6.0) (2026-12-15)
+
+### Features
+
+* consistent hexagonal architecture with inbound ports and a runtime-neutral core ([147ec8b](https://github.com/beatbrackerz/eventstore/commit/147ec8bbd825c538709ea76b52212426b8a9d917))
+
 # [1.5.0](https://github.com/beatbrackerz/eventstore/compare/v1.4.0...v1.5.0) (2026-12-15)
 
 ### Features
