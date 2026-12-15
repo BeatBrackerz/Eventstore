@@ -1,117 +1,117 @@
-# C5-Roadmap — @beatbrackerz/eventstore · Stand 2026-12-15 · Commit 0989a07
+# C5 Roadmap — @beatbrackerz/eventstore · As of 2026-12-15 · Commit 0989a07
 
-Grundlage: [C5-AUDIT.md](C5-AUDIT.md) (17 🔴, 33 🟡, 3 🟢 bei 53 bewerteten Kriterien) und [C5-TODO.md](C5-TODO.md). Jeder Meilenstein endet in einem prüfbaren Zustand. Aufwände in Personentagen (PT), gerechnet aus den Einzelaufgaben. Startdatum: Annahme 2027-01-04 (erster Arbeitstag 2027), Ziel-Testierungstermin noch offen (siehe offene Fragen im Audit).
+Basis: [C5-AUDIT.md](C5-AUDIT.md) (17 🔴, 33 🟡, 3 🟢 across 53 assessed criteria) and [C5-TODO.md](C5-TODO.md). Each milestone ends in a verifiable state. Effort in person days (PD), calculated from the individual tasks. Start date: assumed 2027-01-04 (first working day of 2027); target attestation date still open (see open questions in the audit).
 
-## Übersicht
+## Overview
 
-| Meilenstein | Zeitraum (Annahme) | ToDos | Aufwand | Exit-Kriterium |
+| Milestone | Period (assumed) | ToDos | Effort | Exit criterion |
 |---|---|---|---|---|
-| M0 — Blutungen stoppen | KW 1–3 2027 | T-001, T-002, T-003, T-004 | 7,5 PT | Alle KRITISCH-Befunde der Bibliothek behoben und durch CI-Tests belegt |
-| M1 — Pipeline und Supply Chain | KW 3–8 2027 | T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-016, T-017, T-019 | 12,0 PT | Jeder Merge und jedes Release erzeugt automatisch datierte Nachweise; alle 🔴 behoben |
-| M2 — Betrieb nachweisbar | KW 8–12 2027 | T-014, T-015 + O-001, O-003, O-005, O-006, O-008 | 3,5 PT (Code) | Protokollierung redigiert und verkettet, täglich geprüft; Betreiberprozesse dokumentiert |
-| M3 — Kundenschnittstelle | KW 12–16 2027 | T-018, T-020 + O-004, O-009 | 3,0 PT (Code) | Kunden können Audit-Einträge und Exporte selbst abrufen und prüfen |
-| M4 — Typ-2-Beobachtungszeitraum | ab KW 17 2027, 6–12 Monate | keine neuen Maßnahmen | laufend | Nachweise über den gesamten Zeitraum lückenlos |
-| **Summe Code** | | 20 ToDos | **26,0 PT** | |
+| M0 — Stop the bleeding | CW 1–3 2027 | T-001, T-002, T-003, T-004 | 7.5 PD | All CRITICAL findings of the library remediated and evidenced by CI tests |
+| M1 — Pipeline and supply chain | CW 3–8 2027 | T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-016, T-017, T-019 | 12.0 PD | Every merge and every release automatically produces dated evidence; all 🔴 remediated |
+| M2 — Operations with evidence | CW 8–12 2027 | T-014, T-015 + O-001, O-003, O-005, O-006, O-008 | 3.5 PD (code) | Logging redacted and chained, verified daily; operator processes documented |
+| M3 — Customer interface | CW 12–16 2027 | T-018, T-020 + O-004, O-009 | 3.0 PD (code) | Customers can retrieve and verify audit entries and exports themselves |
+| M4 — Type 2 observation period | from CW 17 2027, 6–12 months | no new measures | ongoing | Evidence complete without gaps over the entire period |
+| **Total code** | | 20 ToDos | **26.0 PD** | |
 
-Die PT-Summen in der Tabelle sind gerechnet:
-- M0 = 0,5 + 2 + 3 + 2
-- M1 = 1 + 0,5 + 1 + 1,5 + 1 + 1 + 1 + 0,5 + 1 + 2 + 0,5 + 1
-- M2 = 2 + 1,5
+The PD totals in the table are calculated as follows:
+- M0 = 0.5 + 2 + 3 + 2
+- M1 = 1 + 0.5 + 1 + 1.5 + 1 + 1 + 1 + 0.5 + 1 + 2 + 0.5 + 1
+- M2 = 2 + 1.5
 - M3 = 2 + 1
 
-Die organisatorischen Aufgaben (O-001…O-009) liegen beim Betreiber und sind nicht in PT erfasst.
+The organisational tasks (O-001…O-009) lie with the operator and are not counted in PD.
 
-## M0 — Blutungen stoppen (KW 1–3 2027)
+## M0 — Stop the bleeding (CW 1–3 2027)
 
-- **Ziel:** Kein KRITISCH-Befund bleibt offen: Schlüssel nur im KMS, Löschung vollständig, minimale Rechte, Mandantentrennung nachgewiesen.
+- **Goal:** No CRITICAL finding remains open: keys only in the KMS, erasure complete, least privilege, tenant separation evidenced.
 - **ToDos:**
-  - T-001: LocalKeyProvider sperren (0,5 PT)
-  - T-002: Shredding auf Read Models (2 PT)
-  - T-003: Datenbankrollen (3 PT)
-  - T-004: Mandantentrennung (2 PT)
-- **Kriterien:** CRY-09, CRY-10, PI-03, IAM-01, IAM-06, OPS-30, OPS-31
-- **Exit-Kriterium:** Testierungsreife (Typ 1) für die Kryptoschicht, die Löschung und die Zugriffstrennung der Bibliothek. Negativtests (fremde Rolle, fremder Mandant, LocalKeyProvider, Restdaten nach Shred) laufen grün in der CI.
-- **Aufwand:** 7,5 PT
-- **Rollen:** Entwicklung (Backend/Datenbank), Security-Review
+  - T-001: Lock down LocalKeyProvider (0.5 PD)
+  - T-002: Shredding on read models (2 PD)
+  - T-003: Database roles (3 PD)
+  - T-004: Tenant separation (2 PD)
+- **Criteria:** CRY-09, CRY-10, PI-03, IAM-01, IAM-06, OPS-30, OPS-31
+- **Exit criterion:** Readiness for attestation (Type 1) for the cryptography layer, erasure and access separation of the library. Negative tests (foreign role, foreign tenant, LocalKeyProvider, residual data after shred) pass green in CI.
+- **Effort:** 7.5 PD
+- **Roles:** Development (backend/database), security review
 
-## M1 — Pipeline und Supply Chain (KW 3–8 2027)
+## M1 — Pipeline and supply chain (CW 3–8 2027)
 
-- **Ziel:** Änderungen und Releases sind gesteuert, nachvollziehbar und erzeugen ihre Nachweise selbst.
+- **Goal:** Changes and releases are controlled, traceable and produce their own evidence.
 - **ToDos:**
-  - T-005: Änderungsverfahren (1 PT)
-  - T-006: Freigabegate (0,5 PT)
-  - T-007: SAST und Secret-Scan (1 PT)
-  - T-008: Linter-Gate (1,5 PT)
-  - T-009: SBOM (1 PT)
-  - T-010: Provenienz (1 PT)
-  - T-011: Pinning (1 PT)
-  - T-012: Nachweisaufbewahrung (0,5 PT)
-  - T-013: Schwachstellenprozess (1 PT)
-  - T-016: TLS-Durchsetzung (2 PT)
-  - T-017: CSPRNG (0,5 PT)
-  - T-019: Krypto-Änderungsverfahren und PQC-Plan (1 PT)
-- **Reihenfolge:** zuerst T-005 (Voraussetzung für T-007) und T-017 (Voraussetzung für T-008), danach T-006 → T-010.
-- **Kriterien:** DEV-01, DEV-03, DEV-06, DEV-07, DEV-08, DEV-10, DEV-13, DEV-14, DEV-15, OPS-18, OPS-25, OPS-29, PSS-02, PSS-03, SIM-01, AM-04, CRY-02, CRY-04, CRY-06, CRY-13, CRY-01 (AC), COS-08
-- **Exit-Kriterium:** Testierungsreife (Typ 1) für DEV und für die Lieferkette. Dazu gehören:
-  - Ruleset-Export
-  - Release mit Freigabe, SBOM und Attestation
-  - blockierende CodeQL- und Gitleaks-Checks
-  - Monatsarchiv der Testreports
+  - T-005: Change management procedure (1 PD)
+  - T-006: Approval gate (0.5 PD)
+  - T-007: SAST and secret scan (1 PD)
+  - T-008: Linter gate (1.5 PD)
+  - T-009: SBOM (1 PD)
+  - T-010: Provenance (1 PD)
+  - T-011: Pinning (1 PD)
+  - T-012: Evidence retention (0.5 PD)
+  - T-013: Vulnerability management process (1 PD)
+  - T-016: TLS enforcement (2 PD)
+  - T-017: CSPRNG (0.5 PD)
+  - T-019: Cryptographic change procedure and PQC plan (1 PD)
+- **Order:** first T-005 (prerequisite for T-007) and T-017 (prerequisite for T-008), then T-006 → T-010.
+- **Criteria:** DEV-01, DEV-03, DEV-06, DEV-07, DEV-08, DEV-10, DEV-13, DEV-14, DEV-15, OPS-18, OPS-25, OPS-29, PSS-02, PSS-03, SIM-01, AM-04, CRY-02, CRY-04, CRY-06, CRY-13, CRY-01 (AC), COS-08
+- **Exit criterion:** Readiness for attestation (Type 1) for DEV and for the supply chain. This includes:
+  - Ruleset export
+  - Release with approval, SBOM and attestation
+  - blocking CodeQL and Gitleaks checks
+  - Monthly archive of test reports
 
-  Danach ist kein 🔴-Befund mehr offen.
-- **Aufwand:** 12,0 PT
-- **Rollen:** Entwicklung, DevOps, Repo-Admin (Rulesets, Environments, Secret Scanning)
+  Afterwards no 🔴 finding remains open.
+- **Effort:** 12.0 PD
+- **Roles:** Development, DevOps, repo admin (rulesets, environments, secret scanning)
 
-## M2 — Betrieb nachweisbar (KW 8–12 2027)
+## M2 — Operations with evidence (CW 8–12 2027)
 
-- **Ziel:** Die Protokollierung enthält keine Inhalte und ist manipulationserkennbar, wird lückenlos geprüft und vom Betreiber in Prozesse eingebettet.
+- **Goal:** Logging contains no content and is tamper-evident, is verified without gaps and embedded into processes by the operator.
 - **ToDos:**
-  - T-014: Logger mit Redaktion (2 PT)
-  - T-015: Audit-Anker und Überwachung (1,5 PT)
-  - Betreiber: O-001 Richtlinien, O-003 Restore-Test inkl. Key Store, O-005 Subdienstleister, O-006 BCM inkl. KMS-Ausfall, O-008 Incident-Response
-- **Kriterien:** OPS-10, OPS-11, OPS-14, OPS-17, OPS-08, CRY-16, SSO, BCM, SIM
-- **Exit-Kriterium:** Testierungsreife (Typ 1) für die Protokollierung. Tägliche Prüfprotokolle der Audit-Kette liegen vor, ein Restore-Test mit entschlüsselter Stichprobe ist dokumentiert.
-- **Aufwand:** 3,5 PT (Code); Betreiberaufwand gesondert
-- **Rollen:** Entwicklung, Betrieb/SRE, ISB
+  - T-014: Logger with redaction (2 PD)
+  - T-015: Audit anchor and monitoring (1.5 PD)
+  - Operator: O-001 policies, O-003 restore test incl. key store, O-005 subservice organisations, O-006 BCM incl. KMS outage, O-008 incident response
+- **Criteria:** OPS-10, OPS-11, OPS-14, OPS-17, OPS-08, CRY-16, SSO, BCM, SIM
+- **Exit criterion:** Readiness for attestation (Type 1) for logging. Daily verification logs of the audit chain are available; a restore test with a decrypted sample is documented.
+- **Effort:** 3.5 PD (code); operator effort separate
+- **Roles:** Development, operations/SRE, ISO (information security officer)
 
-## M3 — Kundenschnittstelle (KW 12–16 2027)
+## M3 — Customer interface (CW 12–16 2027)
 
-- **Ziel:** Kunden sehen ihre Audit-Einträge und erhalten prüfbare Exporte.
+- **Goal:** Customers see their audit entries and receive verifiable exports.
 - **ToDos:**
-  - T-018: Audit-Store mit Kundenabfrage (2 PT)
-  - T-020: Integritätsnachweis für Exporte (1 PT)
-  - Betreiber: O-004 Pentest, O-009 Region
-- **Kriterien:** PSS-04, PI-01, OPS-22, PSS-12
-- **Exit-Kriterium:** Testierungsreife (Typ 1) für die kundensichtbaren Kontrollen. Pentest-Bericht ohne offene kritische oder hohe Findings.
-- **Aufwand:** 3,0 PT (Code)
-- **Rollen:** Entwicklung, Produkt (Kundendoku), externer Pentester
+  - T-018: Audit store with customer query (2 PD)
+  - T-020: Integrity proof for exports (1 PD)
+  - Operator: O-004 pentest, O-009 region
+- **Criteria:** PSS-04, PI-01, OPS-22, PSS-12
+- **Exit criterion:** Readiness for attestation (Type 1) for the customer-visible controls. Pentest report without open critical or high findings.
+- **Effort:** 3.0 PD (code)
+- **Roles:** Development, product (customer documentation), external pentester
 
-## M4 — Typ-2-Beobachtungszeitraum (ab KW 17 2027, 6–12 Monate)
+## M4 — Type 2 observation period (from CW 17 2027, 6–12 months)
 
-- **Ziel:** Nachweisen, dass die Kontrollen über den Zeitraum wirksam sind. Neue Maßnahmen kommen hier nicht hinzu.
-- **Tätigkeiten:** Die wiederkehrenden Pflichten (Tabelle unten) einhalten und ihre Nachweise sammeln, Abweichungen als Vorfälle bzw. Ausnahmen dokumentieren (SP-03).
-- **Exit-Kriterium:** Testierung Typ 2. Für jede Pflicht liegen die Nachweise des gesamten Zeitraums vor.
-- **Rollen:** ISB, Betrieb, Entwicklung, interne Revision
+- **Goal:** Demonstrate that the controls are operating effectively over the period. No new measures are added here.
+- **Activities:** Fulfil the recurring duties (table below) and collect their evidence; document deviations as incidents or exceptions (SP-03).
+- **Exit criterion:** Type 2 attestation. For each duty, evidence covering the entire period is available.
+- **Roles:** ISO (information security officer), operations, development, internal audit
 
-## Wiederkehrende Pflichten
+## Recurring duties
 
-| Pflicht | C5 | Frequenz | Nachweis |
+| Duty | C5 | Frequency | Evidence |
 |---|---|---|---|
-| Lieferanten-Advisories auswerten (Dependabot, npm, KMS/Datenbank-Hersteller) | PSS-03 | **täglich** | Alert-Historie, Labels/Tickets (T-013) |
-| Prüfung der Audit-Kette (`verifyAuditChain`) | OPS-14, PSS-04 | täglich | Prüfprotokoll mit Datum (T-015) |
-| Integritätsstichprobe (`compliance.verifyAggregate`) | OPS-14, CRY-05 | monatlich | Ergebnisprotokoll |
-| Archivierung der CI-Testreports | DEV-07 | monatlich | Monatsarchiv (T-012) |
-| SBOM je Release | DEV-13 | je Release | Release-Asset (T-009) |
-| Freigabe je Release | DEV-10 | je Release | Deployment-Historie (T-006) |
-| Rezertifizierung der Berechtigungen (Repo-Admins, Release-Freigeber, KMS-Key-Policies, Datenbankrollen) | IAM-05 | jährlich, privilegierte Rollen halbjährlich | Review-Protokoll mit Freigabe |
-| KEK-Rotation und Neuumhüllung (`rotateKeyEncryptionKeys`) | CRY-07 | jährlich bzw. nach KMS-Richtlinie | Audit `key.rewrap`, KMS-Log |
-| Krypto-Review gegen TR-02102 und PQC-Stand | CRY-03, CRY-01 (AC) | jährlich | Review-Notiz zu `docs/C5.md` (T-019) |
-| Restore-Test inkl. Key Store | OPS-08, CRY-16 | jährlich | Testprotokoll mit RTO/RPO, entschlüsselte Stichprobe (O-003) |
-| Penetrationstest inkl. Kryptoschicht | OPS-22, PSS-02 AC | jährlich | Bericht + Nachverfolgung (O-004) |
-| Review der Klassifizierungsstufen (`classification`) | AM-09 | jährlich | Klassifikationsübersicht |
-| Review Netzkonfiguration/Firewall (DB, KMS, Redis) | COS-03 | jährlich + bei wesentlicher Änderung | Review-Bericht |
-| Review Netztopologie-Doku inkl. Speicherorten | COS-07 | jährlich | versionierte Doku |
-| BCM-Test (u. a. KMS-Ausfall) | BCM-04 | jährlich | Übungsprotokoll (O-006) |
-| Risikobeurteilung | OIS-08 | jährlich + anlassbezogen | Risikoregister (O-002) |
-| Internes Audit + Managementbewertung | COM-03, COM-04 | jährlich | Auditbericht, Protokoll |
-| Abgleich Backup-Aufbewahrung ↔ Löschfristen (Wirksamkeit Crypto-Shredding in Backups) | PI-03, OPS-09 | jährlich | Abgleichsprotokoll |
+| Evaluate supplier advisories (Dependabot, npm, KMS/database vendors) | PSS-03 | **daily** | Alert history, labels/tickets (T-013) |
+| Verification of the audit chain (`verifyAuditChain`) | OPS-14, PSS-04 | daily | Dated verification log (T-015) |
+| Integrity sample (`compliance.verifyAggregate`) | OPS-14, CRY-05 | monthly | Result log |
+| Archiving of CI test reports | DEV-07 | monthly | Monthly archive (T-012) |
+| SBOM per release | DEV-13 | per release | Release asset (T-009) |
+| Approval per release | DEV-10 | per release | Deployment history (T-006) |
+| Recertification of access rights (repo admins, release approvers, KMS key policies, database roles) | IAM-05 | annually, privileged roles semi-annually | Review record with approval |
+| KEK rotation and re-wrapping (`rotateKeyEncryptionKeys`) | CRY-07 | annually or per KMS policy | Audit `key.rewrap`, KMS log |
+| Cryptography review against TR-02102 and PQC state of the art | CRY-03, CRY-01 (AC) | annually | Review note on `docs/C5.md` (T-019) |
+| Restore test incl. key store | OPS-08, CRY-16 | annually | Test record with RTO/RPO, decrypted sample (O-003) |
+| Penetration test incl. cryptography layer | OPS-22, PSS-02 AC | annually | Report + follow-up (O-004) |
+| Review of classification levels (`classification`) | AM-09 | annually | Classification overview |
+| Review of network configuration/firewall (DB, KMS, Redis) | COS-03 | annually + upon significant change | Review report |
+| Review of network topology documentation incl. storage locations | COS-07 | annually | Versioned documentation |
+| BCM test (incl. KMS outage) | BCM-04 | annually | Exercise record (O-006) |
+| Risk assessment | OIS-08 | annually + event-driven | Risk register (O-002) |
+| Internal audit + management review | COM-03, COM-04 | annually | Audit report, minutes |
+| Reconciliation of backup retention ↔ deletion periods (effectiveness of crypto-shredding in backups) | PI-03, OPS-09 | annually | Reconciliation record |
