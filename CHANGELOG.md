@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/beatbrackerz/eventstore/compare/v1.3.0...v1.3.1) (2026-12-15)
+
+### Bug Fixes
+
+* **security:** update dependencies and harden database, filters and CI ([031f5d3](https://github.com/beatbrackerz/eventstore/commit/031f5d3fe71648341e1087dd8a6be82c4a44da74))
+
 # [1.3.0](https://github.com/beatbrackerz/eventstore/compare/v1.2.0...v1.3.0) (2026-10-08)
 
 
