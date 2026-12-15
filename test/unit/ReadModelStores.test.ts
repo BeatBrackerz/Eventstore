@@ -11,7 +11,7 @@ import {
     type ReadModelCollection,
     START_POSITION,
 } from '../../src/index.js';
-import {toStatements} from '../../src/adapters/SupabaseReadModelStore.js';
+import {toStatements} from '../../src/adapters/supabase/SupabaseReadModelStore.js';
 
 const at = (globalPosition: number, transactionId = '7'): Position => ({ transactionId, globalPosition });
 

@@ -1,48 +1,21 @@
-import {type CreateEventInput, type CreateSnapshotInput, type EventRecord, EventStoreError, type QueryEventsOptions, type SnapshotRecord} from "../../domain/index.js";
-import type {IEventRepository, ISequenceRepository, ISnapshotRepository, ReadAllQuery, ReadAllResult} from "../../ports/index.js";
-import {groupByStream, newEventRecord, newSnapshotRecord, pad, readAllResult, selectEvents} from "../shared/records.js";
-
-/**
- * Minimal subset of the DynamoDB document client used by the DynamoDB adapters:
- * `DynamoDBDocument.from(new DynamoDBClient({...}))` from `@aws-sdk/lib-dynamodb` satisfies it.
- */
-export interface DynamoDbDocumentLike {
-    get(params: object): Promise<{ Item?: Record<string, any> }>;
-    query(params: object): Promise<{ Items?: Record<string, any>[]; LastEvaluatedKey?: Record<string, any> }>;
-    transactWrite(params: { TransactItems: object[] }): Promise<unknown>;
-    put(params: object): Promise<unknown>;
-    update(params: object): Promise<{ Attributes?: Record<string, any> }>;
-    delete(params: object): Promise<unknown>;
-}
-
-/**
- * Options of the DynamoDB adapters. The table needs a string partition key `pk` and a string
- * sort key `sk` (see dynamoDbTableDefinition); all event store items live in it.
- */
-export interface DynamoDbAdapterOptions {
-    tableName: string;
-}
-
-/** Parameters of CreateTable for the event store's table (on-demand capacity) */
-export function dynamoDbTableDefinition(tableName: string) {
-    return {
-        TableName: tableName,
-        BillingMode: 'PAY_PER_REQUEST' as const,
-        AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' as const }, { AttributeName: 'sk', AttributeType: 'S' as const }],
-        KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' as const }, { AttributeName: 'sk', KeyType: 'RANGE' as const }],
-    };
-}
-
-// Items of the table:
-//   log head      pk 'log'                 sk 'head'                  head
-//   stream head   pk 's#<type>#<id>'       sk 'head'                  last_sequence
-//   event         pk 's#<type>#<id>'       sk 'e#<sequence>'          the event
-//   log entry     pk 'l#<position/1000>'   sk '<position>'            the event again, in log order
-//   snapshot      pk 's#<type>#<id>'       sk 'n#<sequence>#<time>#<id>'
-const BUCKET = 1000;
-const MAX_ACTIONS = 100; // per DynamoDB transaction
-const MAX_RETRIES = 30;
-const SCAN = 1000;
+import {type CreateEventInput, type EventRecord, EventStoreError, type QueryEventsOptions} from "../../domain/index.js";
+import type {IEventRepository, ReadAllQuery, ReadAllResult} from "../../ports/index.js";
+import {groupByStream, newEventRecord, pad, readAllResult, selectEvents} from "../shared/records.js";
+import {
+    casUpdate,
+    type DynamoDbAdapterOptions,
+    type DynamoDbDocumentLike,
+    logHead,
+    logPartition,
+    queryAll,
+    streamHead,
+    streamKey,
+    toRecord,
+    BUCKET,
+    MAX_ACTIONS,
+    MAX_RETRIES,
+    SCAN,
+} from "./DynamoDbClient.js";
 
 /**
  * Event repository for DynamoDB.
@@ -84,7 +57,7 @@ export class DynamoDbEventRepository implements IEventRepository {
     async findEvents(options: QueryEventsOptions): Promise<EventRecord[]> {
         if (options.aggregate_id !== undefined && options.aggregate_type !== undefined) {
             const from = `e#${pad(options.from_sequence ?? 0)}`, to = `e#${pad(options.to_sequence ?? 9_999_999_999)}`;
-            const items = await this.queryAll({
+            const items = await queryAll(this.db, this.table, {
                 KeyConditionExpression: 'pk = :pk AND sk BETWEEN :from AND :to',
                 ExpressionAttributeValues: { ':pk': streamKey(options.aggregate_type, options.aggregate_id), ':from': from, ':to': to },
                 ScanIndexForward: options.order !== 'desc',
@@ -92,7 +65,7 @@ export class DynamoDbEventRepository implements IEventRepository {
             return items.map(toRecord<EventRecord>);
         }
         // Without an aggregate: read the whole log (expensive on large stores)
-        const head = await this.logHead();
+        const head = await logHead(this.db, this.table);
         return selectEvents(await this.scanLog(0, head, Infinity), options);
     }
 
@@ -109,20 +82,10 @@ export class DynamoDbEventRepository implements IEventRepository {
     }
 
     async readAll(query: ReadAllQuery): Promise<ReadAllResult> {
-        const head = await this.logHead();
+        const head = await logHead(this.db, this.table);
         const scanned = await this.scanLog(query.after.globalPosition, head, SCAN);
         const complete = scanned.length < SCAN || scanned.at(-1)!.global_position === head;
         return readAllResult(query, scanned, head, complete);
-    }
-
-    /** Current head of the log (strongly consistent) */
-    async logHead(): Promise<number> {
-        return Number((await this.db.get({ TableName: this.table, Key: { pk: 'log', sk: 'head' }, ConsistentRead: true })).Item?.head ?? 0);
-    }
-
-    async streamHead(aggregateType: string, aggregateId: string): Promise<number> {
-        const item = (await this.db.get({ TableName: this.table, Key: { pk: streamKey(aggregateType, aggregateId), sk: 'head' }, ConsistentRead: true })).Item;
-        return Number(item?.last_sequence ?? 0);
     }
 
     private async write(
@@ -137,9 +100,9 @@ export class DynamoDbEventRepository implements IEventRepository {
         }
 
         for (let attempt = 0; ; attempt++) {
-            const head = await this.logHead();
+            const head = await logHead(this.db, this.table);
             const last = new Map<string, number>();
-            for (const g of groups) last.set(streamKey(g.aggregateType, g.aggregateId), await this.streamHead(g.aggregateType, g.aggregateId));
+            for (const g of groups) last.set(streamKey(g.aggregateType, g.aggregateId), await streamHead(this.db, this.table, g.aggregateType, g.aggregateId));
             const records = build(head, last, new Date().toISOString());
 
             const highest = new Map<string, number>();
@@ -183,7 +146,7 @@ export class DynamoDbEventRepository implements IEventRepository {
         const events: EventRecord[] = [];
         if (after >= head) return events;
         for (let bucket = Math.floor((after + 1) / BUCKET); bucket <= Math.floor(head / BUCKET) && events.length < max; bucket++) {
-            const items = await this.queryAll({
+            const items = await queryAll(this.db, this.table, {
                 KeyConditionExpression: 'pk = :pk AND sk BETWEEN :from AND :to',
                 ExpressionAttributeValues: { ':pk': logPartition(bucket * BUCKET), ':from': pad(after + 1, 16), ':to': pad(head, 16) },
             }, max - events.length);
@@ -191,127 +154,4 @@ export class DynamoDbEventRepository implements IEventRepository {
         }
         return events;
     }
-
-    async queryAll(params: Record<string, unknown>, limit = Infinity): Promise<Record<string, any>[]> {
-        const items: Record<string, any>[] = [];
-        let start: Record<string, any> | undefined;
-        do {
-            const page = await this.db.query({
-                TableName: this.table, ConsistentRead: true, ...params,
-                ...(Number.isFinite(limit) ? { Limit: limit - items.length } : {}),
-                ...(start ? { ExclusiveStartKey: start } : {}),
-            });
-            items.push(...(page.Items ?? []));
-            start = page.LastEvaluatedKey;
-        } while (start && items.length < limit);
-        return items;
-    }
-}
-
-/**
- * Sequence numbers of the DynamoDB adapters (stream head items)
- */
-export class DynamoDbSequenceRepository implements ISequenceRepository {
-    private readonly events: DynamoDbEventRepository;
-
-    constructor(private readonly db: DynamoDbDocumentLike, private readonly options: DynamoDbAdapterOptions) {
-        this.events = new DynamoDbEventRepository(db, options);
-    }
-
-    async getCurrentSequence(aggregateId: string, aggregateType: string): Promise<number> {
-        return this.events.streamHead(aggregateType, aggregateId);
-    }
-
-    /** Reserve `count` numbers with an atomic counter update */
-    async getNextSequence(aggregateId: string, aggregateType: string, count = 1): Promise<number> {
-        const result = await this.db.update({
-            TableName: this.options.tableName,
-            Key: { pk: streamKey(aggregateType, aggregateId), sk: 'head' },
-            UpdateExpression: 'ADD last_sequence :n',
-            ExpressionAttributeValues: { ':n': count },
-            ReturnValues: 'UPDATED_NEW',
-        });
-        return Number(result.Attributes?.last_sequence) - count + 1;
-    }
-}
-
-/**
- * Snapshots of the DynamoDB adapters (items in the aggregate's partition)
- */
-export class DynamoDbSnapshotRepository implements ISnapshotRepository {
-    private readonly table: string;
-    private readonly events: DynamoDbEventRepository;
-
-    constructor(private readonly db: DynamoDbDocumentLike, options: DynamoDbAdapterOptions) {
-        this.table = options.tableName;
-        this.events = new DynamoDbEventRepository(db, options);
-    }
-
-    async saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord> {
-        const record = newSnapshotRecord(snapshot, new Date().toISOString());
-        await this.db.put({ TableName: this.table, Item: { ...record, pk: streamKey(record.aggregate_type, record.aggregate_id), sk: snapshotKey(record) } });
-        return record;
-    }
-
-    async findLatestSnapshot(aggregateId: string, aggregateType: string): Promise<SnapshotRecord | null> {
-        return this.newest(aggregateType, aggregateId, 'n#￿');
-    }
-
-    async findSnapshotAtSequence(aggregateId: string, aggregateType: string, sequenceNumber: number): Promise<SnapshotRecord | null> {
-        return sequenceNumber < 0 ? null : this.newest(aggregateType, aggregateId, `n#${pad(sequenceNumber)}#￿`);
-    }
-
-    async findLatestSnapshotAfter(aggregateId: string, aggregateType: string, afterSequence: number): Promise<SnapshotRecord | null> {
-        const latest = await this.findLatestSnapshot(aggregateId, aggregateType);
-        return latest && latest.sequence_number > afterSequence ? latest : null;
-    }
-
-    async deleteOldSnapshots(aggregateId: string, aggregateType: string, keepCount: number): Promise<number> {
-        const items = await this.events.queryAll({
-            KeyConditionExpression: 'pk = :pk AND begins_with(sk, :n)',
-            ExpressionAttributeValues: { ':pk': streamKey(aggregateType, aggregateId), ':n': 'n#' },
-            ScanIndexForward: false,
-        });
-        const doomed = items.slice(Math.max(0, keepCount));
-        for (const item of doomed) await this.db.delete({ TableName: this.table, Key: { pk: item.pk, sk: item.sk } });
-        return doomed.length;
-    }
-
-    private async newest(aggregateType: string, aggregateId: string, below: string): Promise<SnapshotRecord | null> {
-        const [item] = await this.events.queryAll({
-            KeyConditionExpression: 'pk = :pk AND sk BETWEEN :from AND :to',
-            ExpressionAttributeValues: { ':pk': streamKey(aggregateType, aggregateId), ':from': 'n#', ':to': below },
-            ScanIndexForward: false,
-        }, 1);
-        return item ? toRecord<SnapshotRecord>(item) : null;
-    }
-}
-
-function streamKey(aggregateType: string, aggregateId: string): string {
-    return `s#${encodeURIComponent(aggregateType)}#${encodeURIComponent(aggregateId)}`;
-}
-
-function logPartition(position: number): string {
-    return `l#${Math.floor(position / BUCKET)}`;
-}
-
-function snapshotKey(record: SnapshotRecord): string {
-    return `n#${pad(record.sequence_number)}#${record.created_at}#${record.id}`;
-}
-
-function casUpdate(table: string, key: object, attribute: string, expected: number, value: number) {
-    return {
-        Update: {
-            TableName: table, Key: key,
-            UpdateExpression: 'SET #a = :new',
-            ConditionExpression: expected === 0 ? 'attribute_not_exists(#a) OR #a = :old' : '#a = :old',
-            ExpressionAttributeNames: { '#a': attribute },
-            ExpressionAttributeValues: { ':new': value, ':old': expected },
-        },
-    };
-}
-
-function toRecord<T>(item: Record<string, any>): T {
-    const { pk, sk, ...record } = item;
-    return record as T;
 }

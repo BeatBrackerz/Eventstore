@@ -1,5 +1,5 @@
 import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import type {RedisCommandClientLike, RedisEventStoreOptions} from "./RedisEventRepository.js";
+import type {RedisCommandClientLike, RedisEventStoreOptions} from "./RedisClient.js";
 
 // Keys: <p>key:<keyId> (string, JSON)   <p>keyscope:<scope> (sorted set of key ids by creation time)
 //       <p>keys (sorted set of all key ids, score 0: ordered by id)

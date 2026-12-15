@@ -1,5 +1,5 @@
 import type {EventRecord} from "./event.js";
-import {EventStoreError} from "./event.js";
+import {EventStoreError} from "./errors.js";
 
 /**
  * Position in the global event log, in commit order.

@@ -9,6 +9,8 @@ npm test            # unit tests; integration tests are skipped without their en
 npm run build       # ESM and CommonJS builds in dist/
 ```
 
+The code follows the hexagonal architecture described in [ARCHITECTURE.md](ARCHITECTURE.md); `test/unit/architecture.test.ts` fails when a dependency points the wrong way (e.g. the application importing an adapter or a `node:*` module). New databases: see "Adding a database" there.
+
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): semantic-release derives the next version from them when changes reach `main` (`fix:`/`perf:` → patch, `feat:` → minor, `BREAKING CHANGE:` → major).
 
 ## Integration tests

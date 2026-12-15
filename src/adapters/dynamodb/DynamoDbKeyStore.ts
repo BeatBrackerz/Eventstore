@@ -1,5 +1,5 @@
 import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import {type DynamoDbAdapterOptions, type DynamoDbDocumentLike, DynamoDbEventRepository} from "./DynamoDbEventRepository.js";
+import {type DynamoDbAdapterOptions, type DynamoDbDocumentLike, queryAll} from "./DynamoDbClient.js";
 
 // Items (in the event store's table):
 //   key            pk 'k#<keyId>'     sk 'key'
@@ -10,11 +10,9 @@ import {type DynamoDbAdapterOptions, type DynamoDbDocumentLike, DynamoDbEventRep
  */
 export class DynamoDbKeyStore implements IKeyStore {
     private readonly table: string;
-    private readonly query: DynamoDbEventRepository;
 
     constructor(private readonly db: DynamoDbDocumentLike, options: DynamoDbAdapterOptions) {
         this.table = options.tableName;
-        this.query = new DynamoDbEventRepository(db, options);
     }
 
     async get(keyId: string): Promise<StoredDataKey | null> {
@@ -23,7 +21,7 @@ export class DynamoDbKeyStore implements IKeyStore {
     }
 
     async findLatest(scope: string): Promise<StoredDataKey | null> {
-        const [entry] = await this.query.queryAll({
+        const [entry] = await queryAll(this.db, this.table, {
             KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': `ks#${scope}` }, ScanIndexForward: false,
         }, 1);
         return entry ? this.get(entry.keyId) : null;
@@ -48,7 +46,7 @@ export class DynamoDbKeyStore implements IKeyStore {
     }
 
     async deleteScope(scope: string): Promise<number> {
-        const entries = await this.query.queryAll({ KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': `ks#${scope}` } });
+        const entries = await queryAll(this.db, this.table, { KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': `ks#${scope}` } });
         for (const entry of entries) {
             await this.db.transactWrite({
                 TransactItems: [
@@ -62,7 +60,7 @@ export class DynamoDbKeyStore implements IKeyStore {
     }
 
     async list(afterKeyId: string | undefined, limit: number): Promise<StoredDataKey[]> {
-        const entries = await this.query.queryAll({
+        const entries = await queryAll(this.db, this.table, {
             KeyConditionExpression: afterKeyId ? 'pk = :pk AND sk > :after' : 'pk = :pk',
             ExpressionAttributeValues: { ':pk': 'kl', ...(afterKeyId ? { ':after': afterKeyId } : {}) },
         }, limit);
