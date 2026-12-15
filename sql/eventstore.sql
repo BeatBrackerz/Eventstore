@@ -75,6 +75,18 @@ $$;
 -- Tables (only created if missing)
 -- -----------------------------------------------------------------------------
 
+-- Fresh installs get row level security on the event tables (secure by default: on Supabase,
+-- tables in the public schema are otherwise reachable with the anon key). Existing tables are
+-- left as they are; the script warns about them at the end.
+do $$
+begin
+  perform pg_catalog.set_config('eventstore.new_tables', concat_ws(',',
+    case when to_regclass('public.events') is null then 'public.events' end,
+    case when to_regclass('public.aggregate_sequences') is null then 'public.aggregate_sequences' end,
+    case when to_regclass('public.snapshots') is null then 'public.snapshots' end), false);
+end;
+$$;
+
 -- transaction_id and global_position order all events by commit: see es_read_all
 create table if not exists public.events (
   id uuid not null default public.es_uuid_v7(),
@@ -128,6 +140,17 @@ create table if not exists public.es_projections (
 ) with (fillfactor = 50);
 
 alter table public.es_projections enable row level security;
+
+do $$
+declare
+  v_table text;
+begin
+  foreach v_table in array coalesce(string_to_array(nullif(current_setting('eventstore.new_tables', true), ''), ','), '{}') loop
+    execute format('alter table %s enable row level security', v_table::regclass);
+  end loop;
+  perform pg_catalog.set_config('eventstore.new_tables', '', false);
+end;
+$$;
 
 -- The tables that hold events: public.events itself, or its partitions once it is
 -- partitioned (see es_partition_events)
@@ -839,7 +862,8 @@ begin
     if v_table is null then
       raise exception 'es_project: table public.% does not exist', v_change->>'table' using errcode = '42P01';
     end if;
-    if v_table in ('public.events'::regclass, 'public.snapshots'::regclass,
+    -- Partitions of the event tables count as event tables
+    if coalesce(pg_catalog.pg_partition_root(v_table), v_table) in ('public.events'::regclass, 'public.snapshots'::regclass,
                    'public.aggregate_sequences'::regclass, 'public.es_projections'::regclass) then
       raise exception 'es_project: % is not a read model table', v_table using errcode = '42501';
     end if;
@@ -941,7 +965,8 @@ begin
     if v_table is null then
       raise exception 'es_reset_projection: table public.% does not exist', v_name using errcode = '42P01';
     end if;
-    if v_table in ('public.events'::regclass, 'public.snapshots'::regclass,
+    -- Partitions of the event tables count as event tables
+    if coalesce(pg_catalog.pg_partition_root(v_table), v_table) in ('public.events'::regclass, 'public.snapshots'::regclass,
                    'public.aggregate_sequences'::regclass, 'public.es_projections'::regclass) then
       raise exception 'es_reset_projection: % is not a read model table', v_table using errcode = '42501';
     end if;

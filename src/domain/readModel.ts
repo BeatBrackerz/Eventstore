@@ -110,6 +110,32 @@ export type FieldFilter = FilterValue | {
     in?: readonly FilterValue[];
 };
 
+const FILTER_OPERATORS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in']);
+
+/**
+ * The operator/value pairs of a field filter. Throws on unknown operators and malformed values
+ * instead of ignoring them: a filter that is silently dropped (e.g. a tenant filter built from
+ * request data) would return rows the caller must not see.
+ */
+export function filterConditions(field: string, filter: FieldFilter): Array<[string, unknown]> {
+    if (filter === null || typeof filter !== 'object') return [['eq', filter]];
+    if (Array.isArray(filter)) throw new EventStoreError(`Invalid filter for ${field}: use { in: [...] } to match one of several values`);
+
+    const entries = Object.entries(filter).filter(([, value]) => value !== undefined);
+    for (const [operator, value] of entries) {
+        if (!FILTER_OPERATORS.has(operator)) throw new EventStoreError(`Invalid filter for ${field}: unknown operator ${operator}`);
+        if (operator === 'in' ? !Array.isArray(value) || value.some(isNotFilterValue) : isNotFilterValue(value)) {
+            throw new EventStoreError(`Invalid filter for ${field}: unsupported value for ${operator}`);
+        }
+    }
+    return entries;
+}
+
+function isNotFilterValue(value: unknown): boolean {
+    return value !== null && typeof value !== 'string' && typeof value !== 'boolean'
+        && !(typeof value === 'number' && Number.isFinite(value));
+}
+
 /**
  * Store-independent query of a read model collection
  */
