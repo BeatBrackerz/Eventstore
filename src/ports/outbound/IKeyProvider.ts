@@ -6,6 +6,11 @@
  * encryption context where the KMS supports it): unwrapping with another context fails.
  */
 export interface IKeyProvider {
+    /**
+     * Where the key encryption key lives: 'kms' (default) – a KMS/HSM it never leaves; 'local' – this
+     * process' memory (development and tests only; the C5 mode refuses it unless explicitly allowed)
+     */
+    readonly kind?: 'kms' | 'local';
     /** Id of the key encryption key new data keys are wrapped with */
     readonly keyId: string;
     wrap(dataKey: Uint8Array, context: string): Promise<{ wrappedKey: string; keyId: string }>;

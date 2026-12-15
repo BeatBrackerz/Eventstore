@@ -50,7 +50,7 @@ export class EncryptingCacheService implements ICacheService {
 
     private async encrypt(cacheKey: string, value: unknown): Promise<Envelope> {
         const { keyId, key } = await this.c.cacheKey();
-        return { es_enc: 1, kid: keyId, ...await seal(key, utf8(JSON.stringify(value)), `es:1|cache|${keyId}|${cacheKey}`) };
+        return { es_enc: 1, kid: keyId, ...await seal(key, utf8(JSON.stringify(value)), `es:1|cache|${keyId}|${cacheKey}|${this.c.tenantHash() ?? ''}`) };
     }
 
     private async decrypt<T>(cacheKey: string, value: Envelope | null): Promise<T | null> {
@@ -58,7 +58,7 @@ export class EncryptingCacheService implements ICacheService {
         const key = await this.c.keys.keyForReading(value.kid);
         if (!key) return null;
         try {
-            return JSON.parse(fromUtf8(await open(key, value.iv, value.ct, `es:1|cache|${value.kid}|${cacheKey}`)));
+            return JSON.parse(fromUtf8(await open(key, value.iv, value.ct, `es:1|cache|${value.kid}|${cacheKey}|${this.c.tenantHash() ?? ''}`)));
         } catch {
             return null; // Tampered or moved entries are misses; the database stays the source of truth
         }

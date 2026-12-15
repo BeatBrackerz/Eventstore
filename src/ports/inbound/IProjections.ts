@@ -1,5 +1,6 @@
 import type {EventRecord, Position, ProjectionContext, ProjectionError, ReadModelCollection} from "../../domain/index.js";
 import type {IReadModelStore} from "../outbound/IReadModelStore.js";
+import type {ShredTarget} from "./ICompliance.js";
 
 export type ProjectionHandler = (event: EventRecord, context: ProjectionContext) => void | Promise<void>;
 
@@ -26,6 +27,13 @@ export interface ProjectionDefinition {
     mode?: 'inline' | 'async';
     /** Store of the collections (default: the EventStore's read model store) */
     store?: IReadModelStore;
+    /**
+     * Compliance mode: remove the read model rows of erased data (`compliance.shred`/`erase`).
+     * Default: for an erased aggregate, delete the rows whose single key column is the aggregate id.
+     */
+    onShred?: (target: ShredTarget, context: ProjectionContext) => void | Promise<void>;
+    /** Hand events whose data was erased (`metadata.es_shredded`) to the handlers too (default: false, they are skipped) */
+    includeShredded?: boolean;
 }
 
 export interface StartOptions {

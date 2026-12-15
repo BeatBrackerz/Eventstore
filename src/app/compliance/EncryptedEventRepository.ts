@@ -90,7 +90,7 @@ export class EncryptedEventRepository implements IEventRepository {
     }
 
     private async read(stored: EventRecord[], kind: 'aggregate' | 'log'): Promise<EventRecord[]> {
-        const events = await Promise.all(stored.map(e => this.c.decryptEvent(e)));
+        const events = await Promise.all(stored.map(e => this.c.decryptEvent(e, kind)));
         if (events.length > 0 && this.c.auditsReads(kind)) {
             await this.c.audit({ action: 'event.read', outcome: 'success', aggregates: refs(events), count: events.length, ...(kind === 'log' ? { detail: 'log' } : {}) });
         }

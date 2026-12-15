@@ -77,7 +77,8 @@ export class EventStore implements IEventStore {
             const runtime = new ComplianceRuntime(config.compliance);
             config = { ...config, ...runtime.apply(config) };
             this.compliance = new ComplianceService(runtime, config.eventRepository, config.snapshotRepository,
-                target => target ? this.clearAggregateCache(target.aggregateId, target.aggregateType) : this.cache.clear());
+                target => target ? this.clearAggregateCache(target.aggregateId, target.aggregateType) : this.cache.clear(),
+                target => this.projections.erase(target));
         }
         this.config = config;
         this.cache = new AggregateCache(config.cacheService, config.cache);
@@ -88,7 +89,7 @@ export class EventStore implements IEventStore {
             config.projectionOptions,
             config.eventPublisher
         );
-        this.readModels = new ReadModels(this.projections);
+        this.readModels = new ReadModels(this.projections, config.compliance?.tenant);
     }
 
     // ============================================================================

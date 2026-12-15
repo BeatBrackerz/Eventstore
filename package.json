@@ -61,7 +61,7 @@
     "test:integration": "vitest run test/integration",
     "bench": "node bench/run.ts",
     "release": "semantic-release",
-    "test:databases": "vitest run test/integration/databases.test.ts"
+    "test:databases": "vitest run test/integration/databases.test.ts test/integration/roles.test.ts"
   },
   "peerDependencies": {
     "@supabase/supabase-js": "^2.91.0"

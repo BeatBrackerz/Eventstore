@@ -1,11 +1,11 @@
 import type {CreateEventInput, CreateSnapshotInput} from "../../domain/index.js";
 
-export function eventAad(event: Pick<CreateEventInput, 'type' | 'aggregate_type' | 'aggregate_id' | 'created_by' | 'version'>, keyId: string): string {
-    return JSON.stringify(['es:1:event', keyId, event.aggregate_type, event.aggregate_id, event.type, event.version ?? 1, event.created_by]);
+export function eventAad(event: Pick<CreateEventInput, 'type' | 'aggregate_type' | 'aggregate_id' | 'created_by' | 'version'>, keyId: string, tenant?: string): string {
+    return JSON.stringify(['es:1:event', keyId, event.aggregate_type, event.aggregate_id, event.type, event.version ?? 1, event.created_by, ...(tenant ? [tenant] : [])]);
 }
 
-export function snapshotAad(snapshot: Pick<CreateSnapshotInput, 'aggregate_type' | 'aggregate_id' | 'sequence_number' | 'version'>, keyId: string): string {
-    return JSON.stringify(['es:1:snapshot', keyId, snapshot.aggregate_type, snapshot.aggregate_id, snapshot.sequence_number, snapshot.version ?? 1]);
+export function snapshotAad(snapshot: Pick<CreateSnapshotInput, 'aggregate_type' | 'aggregate_id' | 'sequence_number' | 'version'>, keyId: string, tenant?: string): string {
+    return JSON.stringify(['es:1:snapshot', keyId, snapshot.aggregate_type, snapshot.aggregate_id, snapshot.sequence_number, snapshot.version ?? 1, ...(tenant ? [tenant] : [])]);
 }
 
 export function ref(record: { aggregate_type: string; aggregate_id: string }): { type: string; id: string } {

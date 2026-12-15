@@ -1,4 +1,5 @@
 import {
+    keyColumns,
     ProjectionError,
     comparePositions,
     type EventRecord,
@@ -16,6 +17,7 @@ import type {
     IReadModelStore,
     ProjectionDefinition,
     ProjectionStatus,
+    ShredTarget,
     ReadAllResult,
     StartOptions,
 } from "../ports/index.js";
@@ -226,6 +228,40 @@ export class ProjectionEngine implements IProjections {
      * State of the projections as seen by this process. `es_projection_status` in the database
      * shows the stored checkpoints and how many events each projection has still to process.
      */
+    /**
+     * Remove the read model rows of erased data, in every projection (compliance mode): with the
+     * projection's `onShred`, or by default the rows keyed by the erased aggregate's id. Stored
+     * together with the unchanged checkpoint, so it does not race with event processing.
+     */
+    async erase(target: ShredTarget): Promise<Array<{ projection: string; handled: 'handler' | 'default' | 'none'; changes: number }>> {
+        return Promise.all(Array.from(this.states.values(), state => new Promise<{ projection: string; handled: 'handler' | 'default' | 'none'; changes: number }>((resolve, reject) => {
+            this.exclusive(state, async () => {
+                const handled = state.definition.onShred ? 'handler' : 'aggregateType' in target && this.erasesByDefault(state, target) ? 'default' : 'none';
+                if (handled === 'none') return resolve({ projection: state.name, handled, changes: 0 });
+
+                for (let attempt = 0; attempt < 10; attempt++) {
+                    const checkpoint = state.position ?? await this.loadCheckpoint(state);
+                    const context = new BatchContext(state);
+                    context.begin(checkpoint);
+                    if (state.definition.onShred) {
+                        await state.definition.onShred(target, context);
+                    } else if ('aggregateId' in target) {
+                        for (const [name, collection] of state.collections) {
+                            if (keyColumns(collection).length === 1) context.delete(name, target.aggregateId);
+                        }
+                    }
+                    if (context.changes.length === 0) return resolve({ projection: state.name, handled, changes: 0 });
+                    const committed = await state.store.commit({
+                        projection: state.name, version: state.version, expected: checkpoint, next: checkpoint, changes: context.changes,
+                    });
+                    if (committed) return resolve({ projection: state.name, handled, changes: context.changes.length });
+                    state.position = null; // Another process moved the checkpoint: reload and retry
+                }
+                throw new ProjectionError(`Projection ${state.name}: erasure kept conflicting with event processing`, state.name);
+            }).catch(reject);
+        })));
+    }
+
     status(): ProjectionStatus[] {
         return Array.from(this.states.values(), state => ({
             name: state.name,
@@ -262,6 +298,11 @@ export class ProjectionEngine implements IProjections {
         });
     }
 
+    private erasesByDefault(state: ProjectionState, target: { aggregateType: string }): boolean {
+        const types = state.definition.aggregateTypes;
+        return !types || types.includes(target.aggregateType);
+    }
+
     private exclusive(state: ProjectionState, task: () => Promise<void>): Promise<void> {
         const result = state.lock.then(task);
         state.lock = result.catch(() => undefined);
@@ -279,6 +320,8 @@ export class ProjectionEngine implements IProjections {
                 const context = new BatchContext(state);
                 for (const event of batch.events) {
                     if (!handles(state, event)) continue;
+                    // Erased data must not come back into read models through a rebuild
+                    if (event.metadata?.es_shredded && !state.definition.includeShredded) continue;
                     context.begin(positionOf(event) ?? batch.next);
                     try {
                         await state.definition.handlers[event.type](event, context);

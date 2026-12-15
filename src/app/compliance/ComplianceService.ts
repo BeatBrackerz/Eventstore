@@ -1,5 +1,5 @@
 import type {EventRecord, KeyScopeSource} from "../../domain/index.js";
-import type {ICompliance, VerificationResult, IEventRepository, ISnapshotRepository} from "../../ports/index.js";
+import type {ErasureProof, ICompliance, IEventRepository, ISnapshotRepository, ShredTarget, VerificationResult} from "../../ports/index.js";
 import {hashScope} from "./KeyManager.js";
 import type {ComplianceRuntime} from "./ComplianceRuntime.js";
 import type {EncryptedEventRepository} from "./EncryptedEventRepository.js";
@@ -13,7 +13,8 @@ export class ComplianceService implements ICompliance {
         private readonly runtime: ComplianceRuntime,
         private readonly events: IEventRepository,
         private readonly snapshots: ISnapshotRepository,
-        private readonly clearCache: (target?: { aggregateId: string; aggregateType: string }) => Promise<void>
+        private readonly clearCache: (target?: { aggregateId: string; aggregateType: string }) => Promise<void>,
+        private readonly eraseReadModels: (target: ShredTarget) => Promise<ErasureProof['readModels']> = async () => []
     ) {}
 
     /**
@@ -22,17 +23,30 @@ export class ComplianceService implements ICompliance {
      * Shredded events keep type, aggregate, sequence number, time and creator; payload and metadata
      * read as `{}` with `metadata.es_shredded = true`.
      */
-    async shred(target: { aggregateType: string; aggregateId: string; metadata?: Record<string, any> } | { scope: string }): Promise<number> {
-        if ('scope' in target) {
-            const deleted = await this.runtime.keys.shred(target.scope);
-            await this.clearCache();
-            return deleted;
-        }
-        const source: KeyScopeSource = { aggregate_type: target.aggregateType, aggregate_id: target.aggregateId, metadata: target.metadata };
-        const deleted = await this.runtime.keys.shred(this.runtime.scope(source));
-        await this.snapshots.deleteOldSnapshots(target.aggregateId, target.aggregateType, 0);
-        await this.clearCache({ aggregateId: target.aggregateId, aggregateType: target.aggregateType });
-        return deleted;
+    async shred(target: ShredTarget): Promise<number> {
+        return (await this.erase(target)).keysDestroyed;
+    }
+
+    /**
+     * Erase data and return the evidence (PI-03): destroys the scope's data keys, deletes the
+     * aggregate's snapshots, clears caches and removes the rows of the erased data from every
+     * projection's read models (see `onShred`). Recorded in the audit trail as `data.erasure`.
+     */
+    async erase(target: ShredTarget): Promise<ErasureProof> {
+        const scope = 'scope' in target ? target.scope
+            : this.runtime.scope({ aggregate_type: target.aggregateType, aggregate_id: target.aggregateId, metadata: target.metadata });
+        const keysDestroyed = await this.runtime.keys.shred(scope);
+        const snapshotsDeleted = 'scope' in target ? 0 : await this.snapshots.deleteOldSnapshots(target.aggregateId, target.aggregateType, 0);
+        await this.clearCache('scope' in target ? undefined : { aggregateId: target.aggregateId, aggregateType: target.aggregateType });
+        const readModels = await this.eraseReadModels(target);
+
+        const proof: ErasureProof = { at: new Date().toISOString(), scope: hashScope(scope), keysDestroyed, snapshotsDeleted, readModels, cachesCleared: true };
+        await this.runtime.audit({
+            action: 'data.erasure', outcome: 'success', scope: proof.scope, count: keysDestroyed,
+            ...('scope' in target ? {} : { aggregates: [{ type: target.aggregateType, id: target.aggregateId }] }),
+            detail: JSON.stringify({ snapshotsDeleted, readModels }),
+        });
+        return proof;
     }
 
     /** Re-wrap the data keys with the key provider's current KEK (CRY-07); by default only keys wrapped with another KEK */

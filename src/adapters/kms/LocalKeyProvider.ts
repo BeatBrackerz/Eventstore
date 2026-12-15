@@ -8,6 +8,7 @@ import type {IKeyProvider} from "../../ports/index.js";
  * provider, so the master key never leaves the KMS.
  */
 export class LocalKeyProvider implements IKeyProvider {
+    readonly kind = 'local' as const;
     readonly keyId: string;
     private readonly keys: Map<string, Buffer>;
 

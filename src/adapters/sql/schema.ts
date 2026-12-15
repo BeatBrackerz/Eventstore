@@ -112,3 +112,42 @@ const TYPES: Record<SqlDialectName, DialectTypes> = {
         inlineIndex: (name, columns) => `INDEX ${name} (${columns})`,
     },
 };
+
+/**
+ * Least-privilege roles for the SQL adapters' tables (C5 IAM-01/06): es_writer (the application),
+ * es_projector (projection worker; also grant it your read model tables) and es_admin (crypto-shredding,
+ * key rotation). Grant them to your database users. SQLite has no roles: protect the file instead.
+ */
+export function sqlRoles(dialect: SqlDialectName): string[] {
+    if (dialect === 'sqlite') return [];
+    const grants: Array<[role: string, privileges: string, table: string]> = [
+        ['es_writer', 'SELECT, INSERT', 'es_events'],
+        ['es_writer', 'SELECT, INSERT, UPDATE', 'es_streams'],
+        ['es_writer', 'SELECT, UPDATE', 'es_log'],
+        ['es_writer', 'SELECT, INSERT, DELETE', 'es_snapshots'],
+        ['es_writer', 'SELECT, INSERT', 'es_keys'],
+        ['es_projector', 'SELECT', 'es_events'],
+        ['es_projector', 'SELECT', 'es_log'],
+        ['es_projector', 'SELECT', 'es_keys'],
+        ['es_projector', 'SELECT, INSERT, UPDATE', 'es_projections'],
+        ['es_admin', 'SELECT, INSERT, UPDATE, DELETE', 'es_keys'],
+        ['es_admin', 'SELECT, INSERT, DELETE', 'es_snapshots'],
+    ];
+    const roles = ['es_writer', 'es_projector', 'es_admin'];
+    const create = roles.map(role => ({
+        postgres: `DO $$ BEGIN CREATE ROLE ${role} NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+        mysql: `CREATE ROLE IF NOT EXISTS ${role}`,
+        mssql: `IF DATABASE_PRINCIPAL_ID(N'${role}') IS NULL CREATE ROLE ${role}`,
+    }[dialect]));
+    const inherit = {
+        postgres: ['GRANT es_writer, es_projector TO es_admin'],
+        mysql: ['GRANT es_writer, es_projector TO es_admin'],
+        mssql: ['ALTER ROLE es_writer ADD MEMBER es_admin', 'ALTER ROLE es_projector ADD MEMBER es_admin'],
+    }[dialect];
+    return [...create, ...grants.map(([role, privileges, table]) => `GRANT ${privileges} ON ${table} TO ${role}`), ...inherit];
+}
+
+/** Create the roles of {@link sqlRoles} and grant their privileges (idempotent; needs a role that may create roles) */
+export async function ensureSqlRoles(executor: SqlExecutor): Promise<void> {
+    for (const statement of sqlRoles(executor.dialect)) await executor.query(statement);
+}

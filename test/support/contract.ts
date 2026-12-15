@@ -186,7 +186,7 @@ export function backendContract(name: string, setup: (() => Promise<Backend>) | 
             const audit = new MemoryAuditSink();
             const c5 = new EventStore({
                 ...backend, cacheService: new NoOpCacheService(),
-                compliance: { mode: 'c5', keyProvider: new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } }), keyStore: backend.keyStore, audit },
+                compliance: { mode: 'c5', allowLocalKeys: true, keyProvider: new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } }), keyStore: backend.keyStore, audit },
             });
             const a = id('c5');
             await c5.appendEvents([ev('Created', a, { name: 'Erika Mustermann' }), ev('Changed', a, { name: 'Erika M.' })]);

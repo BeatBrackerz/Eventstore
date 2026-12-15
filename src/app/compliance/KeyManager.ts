@@ -8,6 +8,7 @@ export interface Envelope {
     kid: string; // Data key id
     iv: string; // Base64
     ct: string; // Base64: ciphertext followed by the GCM tag
+    tnt?: string; // SHA-256 of the tenant (tenant separation); bound to the ciphertext via the associated data
 }
 
 export function isEnvelope(value: unknown): value is Envelope {

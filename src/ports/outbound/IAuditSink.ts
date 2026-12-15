@@ -6,9 +6,11 @@ export interface AuditEntry {
     at: string; // ISO timestamp
     action:
         | 'event.append' | 'event.read' | 'snapshot.write' | 'snapshot.read' | 'snapshot.delete'
-        | 'key.create' | 'key.rewrap' | 'key.shred' | 'integrity.failure' | 'data.export';
+        | 'key.create' | 'key.rewrap' | 'key.shred' | 'integrity.failure' | 'data.export'
+        | 'data.erasure' | 'access.denied' | 'config.warning';
     outcome: 'success' | 'failure';
     actor?: string;
+    tenant?: string; // Tenant of the call (compliance.tenant)
     aggregates?: Array<{ type: string; id: string }>;
     eventIds?: string[];
     count?: number;
