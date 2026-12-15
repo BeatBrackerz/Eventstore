@@ -266,3 +266,30 @@ jobs:
           name: sbom-toolchain
           path: reports/
           retention-days: 90
+
+  # TEMPORARY (removed in the next commit): resolves the commit SHAs, image digests and checksums to pin (C5 DEV-14, T-011)
+  resolve-pins:
+    name: Resolve pins (temporary)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Latest action releases
+        run: |
+          for repo in actions/checkout actions/setup-node actions/upload-artifact actions/attest-build-provenance github/codeql-action; do
+            tag=$(git ls-remote --tags --refs "https://github.com/$repo" | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            sha=$(git ls-remote "https://github.com/$repo" "refs/tags/$tag^{}" | cut -f1)
+            [ -z "$sha" ] && sha=$(git ls-remote "https://github.com/$repo" "refs/tags/$tag" | cut -f1)
+            echo "PIN action $repo $tag $sha"
+          done
+          tag=$(git ls-remote --tags --refs https://github.com/gitleaks/gitleaks | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "PIN gitleaks-latest $tag"
+          echo "GITLEAKS_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Image digests
+        run: |
+          for image in postgres:17 redis:7 mysql:8.4 mcr.microsoft.com/mssql/server:2022-latest couchdb:3 amazon/dynamodb-local:latest mongo:8 \
+                       gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators "zricethezav/gitleaks:$GITLEAKS_TAG"; do
+            digest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -r '.digest')
+            echo "PIN image $image $digest"
+          done
+      - name: PostgREST checksum
+        run: |
+          curl -fsSL "https://github.com/PostgREST/postgrest/releases/download/v14.18/postgrest-v14.18-linux-static-x86-64.tar.xz" | sha256sum | sed 's/^/PIN postgrest v14.18 /'
