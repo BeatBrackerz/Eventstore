@@ -15,3 +15,7 @@ yarn-error.log*
 # Local database files of tests
 dump.rdb
 *.db
+
+# Release artefacts (built in the release job)
+/sbom
+/release-artifacts

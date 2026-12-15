@@ -20,12 +20,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -37,6 +37,9 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=moderate
 
+      - name: Lint
+        run: npm run lint
+
       - name: Type check
         run: npm run typecheck
 
@@ -44,7 +47,16 @@ jobs:
         run: npm run build
 
       - name: Unit tests
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=reports/unit-node${{ matrix.node }}.xml
+
+      # Test reports are evidence (C5 DEV-07): kept 90 days here, archived monthly by evidence.yml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-unit-node${{ matrix.node }}
+          path: reports/
+          retention-days: 90
 
   integration:
     name: Integration tests (PostgreSQL, PostgREST, Redis)
@@ -52,7 +64,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -63,7 +75,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7
+        image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
         ports:
           - 6379:6379
         options: >-
@@ -82,12 +94,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -100,7 +112,16 @@ jobs:
         run: scripts/integration-env.sh | sed 's/^export //' >> "$GITHUB_ENV"
 
       - name: Integration tests
-        run: npm run test:integration
+        run: npm run test:integration -- --reporter=default --reporter=junit --outputFile.junit=reports/integration.xml
+
+      # Test reports are evidence (C5 DEV-07): kept 90 days here, archived monthly by evidence.yml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-integration
+          path: reports/
+          retention-days: 90
 
   databases:
     name: Database adapters (MySQL, SQL Server, PostgreSQL, MongoDB, CouchDB, DynamoDB, Firestore, Redis)
@@ -108,14 +129,14 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
       mysql:
-        image: mysql:8.4
+        image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: es_it
@@ -123,7 +144,7 @@ jobs:
           - 3306:3306
         options: --health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 30
       mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+        image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
         env:
           ACCEPT_EULA: "Y"
           MSSQL_SA_PASSWORD: Es-it-Passw0rd
@@ -133,18 +154,18 @@ jobs:
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Es-it-Passw0rd -Q 'SELECT 1'"
           --health-interval 10s --health-timeout 5s --health-retries 30
       couchdb:
-        image: couchdb:3
+        image: couchdb:3@sha256:0ba6b4b8dd823232185fa2c7de04634b925be62f97c9b7cbece7dd9119470e17
         env:
           COUCHDB_USER: admin
           COUCHDB_PASSWORD: admin
         ports:
           - 5984:5984
       dynamodb:
-        image: amazon/dynamodb-local
+        image: amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
         ports:
           - 8000:8000
       redis:
-        image: redis:7
+        image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
         ports:
           - 6379:6379
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
@@ -162,19 +183,19 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Transactions need a replica set and the emulator needs a command: started outside the services
       - name: Start MongoDB (replica set) and the Firestore emulator
         run: |
-          docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
-          docker run -d --name firestore -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
+          docker run -d --name mongo -p 27017:27017 mongo:8@sha256:cfdf8c0faa29e1c50bc05925ce0851a5f358c43fe0ae352f605e6c17b1969b7b --replSet rs0 --bind_ip_all
+          docker run -d --name firestore -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators@sha256:c6ba7578294aaf0f4cf7cb26bd267b1d21d57726ff14df20d8794a41d86a7d7b \
             gcloud emulators firestore start --host-port=0.0.0.0:8080
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -189,4 +210,59 @@ jobs:
           for i in $(seq 90); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 2; done
 
       - name: Database adapter tests
-        run: npm run test:databases
+        run: npm run test:databases -- --reporter=default --reporter=junit --outputFile.junit=reports/databases.xml
+
+      # Test reports are evidence (C5 DEV-07): kept 90 days here, archived monthly by evidence.yml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-databases
+          path: reports/
+          retention-days: 90
+
+  secrets:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The whole history; fails on any finding (C5 OPS-25)
+      - name: Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo --entrypoint sh zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f -c \
+            'git config --global --add safe.directory /repo && gitleaks git . --redact --verbose --exit-code 1'
+
+  sbom:
+    name: SBOM of the build toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # The package itself has no runtime dependencies (its SBOM is attached to each release);
+      # this one covers everything the build and the tests run (C5 DEV-13, AM-04)
+      - name: CycloneDX SBOM
+        run: npx --no-install cyclonedx-npm --output-format JSON --output-file reports/sbom-toolchain.cdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-toolchain
+          path: reports/
+          retention-days: 90

@@ -1,6 +1,6 @@
 import {EventStoreError} from "../domain/index.js";
 import type {RedisClientLike} from "../adapters/redis/index.js";
-import type {IEventRepository, IReadModelStore, ISequenceRepository, ISnapshotRepository} from "../ports/index.js";
+import type {IEventRepository, ILogger, IReadModelStore, ISequenceRepository, ISnapshotRepository} from "../ports/index.js";
 import {CouchDbEventRepository, type CouchDbLike, CouchDbSequenceRepository, CouchDbSnapshotRepository} from "../adapters/couchdb/index.js";
 import {
     type DynamoDbAdapterOptions,
@@ -54,6 +54,7 @@ export interface EventStoreOptions {
     /** Default store of read models (SQL and MongoDB: their own database; others: required for projections) */
     readModelStore?: IReadModelStore;
     projectionOptions?: ProjectionOptions;
+    logger?: ILogger; // Where handled errors are reported (default: console); redacted in the compliance mode
     compliance?: ComplianceConfig; // Encryption, crypto-shredding and audit trail for BSI C5 (see docs/C5.md)
 }
 
@@ -76,6 +77,7 @@ function assemble(name: string, repositories: Repositories, options: EventStoreO
         projections: options.projections,
         projectionOptions: options.projectionOptions,
         compliance: options.compliance,
+        logger: options.logger,
     });
 }
 

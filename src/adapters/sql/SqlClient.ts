@@ -1,3 +1,5 @@
+import type {TransportInfo} from "../../ports/index.js";
+import {tlsOption, urlTransport} from "../shared/transport.js";
 import {EventStoreError} from "../../domain/index.js";
 
 /**
@@ -8,6 +10,8 @@ import {EventStoreError} from "../../domain/index.js";
  */
 export interface SqlExecutor {
     readonly dialect: SqlDialectName;
+    /** How the executor reaches the database (set by the executor factories; checked by the compliance mode) */
+    readonly transport?: TransportInfo;
     query<T = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<T[]>;
     /** Run `work` in one transaction (READ COMMITTED or stricter); commit on success, roll back on error. */
     transaction<T>(work: (tx: SqlExecutor) => Promise<T>): Promise<T>;
@@ -55,6 +59,7 @@ export interface PgQueryable {
 
 /** `pg.Pool` (or anything with `connect()` returning a client with `release()`) */
 export interface PgPoolLike extends PgQueryable {
+    options?: { host?: string; ssl?: unknown; connectionString?: string };
     connect(): Promise<PgQueryable & { release(): void }>;
 }
 
@@ -67,8 +72,14 @@ export function pgExecutor(pool: PgPoolLike): SqlExecutor {
         },
         transaction: work => work(run(client)),
     });
+    const options = pool.options ?? {};
+    const fromUrl = urlTransport(options.connectionString, 'PostgreSQL (pg)');
+    const transport: TransportInfo = options.ssl !== undefined
+        ? { encrypted: tlsOption(options.ssl), host: options.host ?? fromUrl.host ?? 'localhost', description: 'PostgreSQL (pg)' }
+        : options.connectionString ? fromUrl : { encrypted: false, host: options.host ?? 'localhost', description: 'PostgreSQL (pg)' };
     return {
         ...run(pool),
+        transport,
         async transaction(work) {
             const client = await pool.connect();
             try {
@@ -94,6 +105,8 @@ export interface MysqlQueryable {
 
 /** `mysql2/promise` pool */
 export interface MysqlPoolLike extends MysqlQueryable {
+    /** mysql2's internal pool, read for its connection settings (host, ssl) */
+    pool?: unknown;
     getConnection(): Promise<MysqlQueryable & {
         beginTransaction(): Promise<void>;
         commit(): Promise<void>;
@@ -111,8 +124,11 @@ export function mysqlExecutor(pool: MysqlPoolLike): SqlExecutor {
         },
         transaction: work => work(run(client)),
     });
+    const connection = (pool.pool as { config?: { connectionConfig?: { host?: string; ssl?: unknown } } } | undefined)?.config?.connectionConfig;
+    const transport: TransportInfo = { encrypted: tlsOption(connection?.ssl), host: connection?.host ?? 'localhost', description: 'MySQL (mysql2)' };
     return {
         ...run(pool),
+        transport,
         async transaction(work) {
             const connection = await pool.getConnection();
             try {
@@ -169,6 +185,7 @@ export function sqliteExecutor(db: SqliteDatabaseLike): SqlExecutor {
     };
     return {
         dialect: 'sqlite',
+        transport: { encrypted: true, host: 'localhost', description: 'SQLite (local file, no network)' },
         query: (sql, params = []) => exclusive(async () => run(sql, params)),
         transaction: work => exclusive(async () => {
             db.exec('BEGIN IMMEDIATE');
@@ -193,6 +210,7 @@ export interface MssqlRequestLike {
 
 /** `mssql` `ConnectionPool` (connected) */
 export interface MssqlPoolLike {
+    config?: { server?: string; options?: { encrypt?: boolean; trustServerCertificate?: boolean } };
     request(): MssqlRequestLike;
     transaction(): {
         begin(isolationLevel?: number): Promise<unknown>;
@@ -213,8 +231,14 @@ export function mssqlExecutor(pool: MssqlPoolLike): SqlExecutor {
         },
         transaction: work => work(run(newRequest)),
     });
+    const options = pool.config?.options ?? {};
+    const transport: TransportInfo = {
+        encrypted: options.encrypt !== false && options.trustServerCertificate !== true,
+        host: pool.config?.server, description: 'SQL Server (mssql)',
+    };
     return {
         ...run(() => pool.request()),
+        transport,
         async transaction(work) {
             const transaction = pool.transaction();
             await transaction.begin();

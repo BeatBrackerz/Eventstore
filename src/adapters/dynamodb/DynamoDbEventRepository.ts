@@ -1,3 +1,4 @@
+import {randomInt} from "node:crypto";
 import {type CreateEventInput, type EventRecord, EventStoreError, type QueryEventsOptions} from "../../domain/index.js";
 import type {IEventRepository, ReadAllQuery, ReadAllResult} from "../../ports/index.js";
 import {groupByStream, newEventRecord, pad, readAllResult, selectEvents} from "../shared/records.js";
@@ -136,7 +137,7 @@ export class DynamoDbEventRepository implements IEventRepository {
                 if (!retryable || attempt >= MAX_RETRIES) {
                     throw new EventStoreError(`Failed to append events to DynamoDB: ${(err as Error)?.message ?? err}`, err);
                 }
-                await new Promise(resolve => setTimeout(resolve, Math.random() * Math.min(200, 5 * 2 ** attempt)));
+                await new Promise(resolve => setTimeout(resolve, randomInt(1 + Math.min(200, 5 * 2 ** attempt))));
             }
         }
     }

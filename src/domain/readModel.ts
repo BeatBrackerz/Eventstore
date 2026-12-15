@@ -59,6 +59,11 @@ export interface ReadModelCollection {
         config?: string; // PostgreSQL: text search configuration, e.g. 'german'
         fields?: readonly string[]; // Elasticsearch and in-memory store: fields to search (default: all)
     };
+    /**
+     * Column holding the tenant of a row (tenant separation, see compliance.tenant): reads through
+     * `eventStore.readModels` only see rows of the caller's tenant, and need one
+     */
+    tenantColumn?: string;
     /** Elasticsearch: index mappings and settings used when the store creates the index */
     elasticsearch?: {
         mappings?: Record<string, unknown>;

@@ -17,13 +17,15 @@ import type {
     IKeyProvider,
     IKeyStore,
     ISnapshotRepository,
+    ITransportAware,
 } from "../../ports/index.js";
-import {fromUtf8, open, seal, utf8} from "./crypto.js";
+import {fromUtf8, open, seal, sha256Hex, utf8} from "./crypto.js";
+import {consoleLogger, type Logging, logError} from "../logging.js";
 import {type Envelope, isEnvelope, KeyManager, requireConfig} from "./KeyManager.js";
 import {EncryptedEventRepository} from "./EncryptedEventRepository.js";
 import {EncryptedSnapshotRepository} from "./EncryptedSnapshotRepository.js";
 import {EncryptingCacheService} from "./EncryptingCacheService.js";
-import {eventAad, ref, snapshotAad} from "./support.js";
+import {eventAad, isLocalHost, ref, snapshotAad} from "./support.js";
 
 /**
  * Compliance settings (`compliance` of the EventStore configuration and all factories).
@@ -53,6 +55,22 @@ export interface ComplianceConfig {
     auditReads?: 'all' | 'aggregates' | 'none';
     dataKeyRotationDays?: number; // New data key per scope after this many days (default: 90)
     dataKeyCacheMs?: number; // How long unwrapped data keys stay in memory (default: 5 minutes)
+    /**
+     * Tenant of the current call (e.g. from AsyncLocalStorage of the request) – turns on tenant separation
+     * (OPS-30/31): data keys per tenant, every encrypted record bound to its tenant, reads of another
+     * tenant's data denied and audited as `access.denied`, caches partitioned by tenant. Appends and
+     * aggregate reads need a tenant; reads of the log without one (projection workers) see all tenants.
+     */
+    tenant?: () => string | undefined;
+    /**
+     * Allow unencrypted connections to other hosts (development only; audited as `config.warning`).
+     * By default the C5 mode refuses to start when an adapter reports plaintext or unverified TLS (CRY-04, COS-08).
+     */
+    allowInsecureTransport?: boolean;
+    /** Called when writing the audit trail fails (the operation fails too): alert on it (OPS-17) */
+    onAuditFailure?: (error: unknown, entry: AuditEntry) => void;
+    /** Allow LocalKeyProvider (key encryption key in process memory) – development and tests only; audited as `config.warning` */
+    allowLocalKeys?: boolean;
 }
 
 
@@ -75,12 +93,20 @@ export interface CompliantAdapters {
 export class ComplianceRuntime {
     readonly keys: KeyManager;
     private readonly scopeOf: (source: KeyScopeSource) => string;
+    /** Configuration warnings, written to the audit trail before its first entry */
+    private readonly warnings: string[] = [];
 
-    constructor(readonly config: ComplianceConfig) {
+    constructor(readonly config: ComplianceConfig, private readonly logging: Logging = { logger: consoleLogger, redact: true }) {
         if (config.mode !== 'c5') throw new EventStoreError(`Unknown compliance mode: ${String(config.mode)}`);
         requireConfig(config.keyProvider, 'keyProvider');
         requireConfig(config.keyStore, 'keyStore');
         requireConfig(config.audit, 'audit');
+        if (config.keyProvider.kind === 'local') {
+            if (!config.allowLocalKeys) {
+                throw new EventStoreError('C5 mode refuses LocalKeyProvider: its key encryption key lives in process memory (CRY-10). Use a KMS provider, or set compliance.allowLocalKeys for development and tests.');
+            }
+            this.warnings.push('LocalKeyProvider in use: key encryption key in process memory (allowLocalKeys)');
+        }
         this.scopeOf = config.keyScope ?? (s => `aggregate:${s.aggregate_type}:${s.aggregate_id}`);
         this.keys = new KeyManager({
             keyProvider: config.keyProvider,
@@ -96,17 +122,63 @@ export class ComplianceRuntime {
             eventRepository: new EncryptedEventRepository(adapters.eventRepository, this),
             snapshotRepository: new EncryptedSnapshotRepository(adapters.snapshotRepository, this),
             // Process-local caches hold data in use; shared ones (Redis) store it encrypted
-            cacheService: adapters.cacheService.scope === 'local' || adapters.cacheService.enabled === false ? adapters.cacheService : new EncryptingCacheService(adapters.cacheService, this),
+            // With tenant separation every cache is wrapped too: entries are bound to their tenant
+            cacheService: adapters.cacheService.enabled === false || (adapters.cacheService.scope === 'local' && !this.config.tenant)
+                ? adapters.cacheService : new EncryptingCacheService(adapters.cacheService, this),
             eventPublisher: adapters.eventPublisher && {
                 subscribe: (callback, filter) => adapters.eventPublisher!.subscribe(event => {
-                    this.decryptEvent(event).then(callback, err => console.error('eventstore: dropped a realtime event that failed decryption', (err as Error).message));
+                    this.decryptEvent(event, 'log').then(callback, err => logError(this.logging, 'dropped a realtime event that failed decryption', err, { eventId: event.id }));
                 }, filter),
             },
         };
     }
 
+    /**
+     * Refuse unencrypted connections to other hosts (adapters reporting `transport().encrypted === false`);
+     * connections to this machine (localhost, sockets) are fine
+     */
+    checkTransport(parts: ReadonlyArray<ITransportAware | undefined>): void {
+        const insecure = parts.flatMap(part => {
+            const info = part?.transport?.();
+            return info && info.encrypted === false && !isLocalHost(info.host) ? [`${info.description} at ${info.host ?? 'unknown host'}`] : [];
+        });
+        if (insecure.length === 0) return;
+        const list = [...new Set(insecure)].join(', ');
+        if (!this.config.allowInsecureTransport) {
+            throw new EventStoreError(`C5 mode refuses unencrypted connections (CRY-04): ${list}. Enable TLS with certificate verification, or set compliance.allowInsecureTransport for development.`);
+        }
+        this.warnings.push(`Unencrypted connections allowed (allowInsecureTransport): ${list}`);
+    }
+
     scope(source: KeyScopeSource): string {
-        return this.scopeOf(source);
+        if (!this.config.tenant) return this.scopeOf(source);
+        const tenant = this.requireTenant('write');
+        return this.config.keyScope ? `tenant:${tenant}|${this.config.keyScope(source)}` : `tenant:${tenant}`;
+    }
+
+    /** Hash of the current tenant, or undefined without tenant separation */
+    tenantHash(): string | undefined {
+        if (!this.config.tenant) return undefined;
+        const tenant = this.config.tenant();
+        return tenant === undefined ? undefined : sha256Hex(`es-tenant:${tenant}`);
+    }
+
+    requireTenant(action: string): string {
+        const tenant = this.config.tenant?.();
+        if (!tenant) throw new EventStoreError(`Access denied: ${action} needs a tenant (compliance.tenant)`);
+        return tenant;
+    }
+
+    /**
+     * Tenant separation: a record bound to a tenant is readable in that tenant's context, and from
+     * the log by callers without a tenant (projection workers). Everything else is denied and audited.
+     */
+    private async checkTenant(boundTo: string | undefined, kind: 'aggregate' | 'log', record: { aggregate_type: string; aggregate_id: string }): Promise<void> {
+        if (!this.config.tenant) return;
+        const current = this.tenantHash();
+        if (current === undefined ? kind === 'log' && boundTo !== undefined : boundTo === current) return;
+        await this.audit({ action: 'access.denied', outcome: 'failure', aggregates: [ref(record)], detail: current === undefined ? 'no tenant' : 'other tenant' });
+        throw new EventStoreError(`Access denied: ${record.aggregate_type} ${record.aggregate_id} belongs to another tenant`);
     }
 
     classify(type: string): DataClassification {
@@ -115,8 +187,23 @@ export class ComplianceRuntime {
 
     async audit(entry: Omit<AuditEntry, 'at'>): Promise<void> {
         const actor = entry.actor ?? this.config.actor?.();
-        // Fail closed: an action that cannot be recorded is reported as failed
-        await this.config.audit.record({ at: new Date().toISOString(), ...entry, ...(actor ? { actor } : {}) });
+        const tenant = this.config.tenant?.();
+        while (this.warnings.length > 0) {
+            await this.write({ at: new Date().toISOString(), action: 'config.warning', outcome: 'success', detail: this.warnings[0] });
+            this.warnings.shift();
+        }
+        await this.write({ at: new Date().toISOString(), ...entry, ...(actor ? { actor } : {}), ...(tenant ? { tenant } : {}) });
+    }
+
+    /** Fail closed: an action that cannot be recorded is reported as failed */
+    private async write(entry: AuditEntry): Promise<void> {
+        try {
+            await this.config.audit.record(entry);
+        } catch (err) {
+            logError(this.logging, 'writing the audit trail failed', err, { action: entry.action });
+            this.config.onAuditFailure?.(err, entry);
+            throw new EventStoreError(`Audit trail unavailable: ${entry.action} not recorded`, err);
+        }
     }
 
     auditsReads(kind: 'aggregate' | 'log'): boolean {
@@ -129,19 +216,21 @@ export class ComplianceRuntime {
         if (classification === 'public') return { ...event, metadata: { ...event.metadata, es_classification: classification } };
 
         const { keyId, key } = await this.keys.keyForWriting(this.scope(event));
+        const tnt = this.tenantHash();
         const plaintext = utf8(JSON.stringify({ p: event.payload ?? {}, m: event.metadata ?? {} }));
-        const envelope: Envelope = { es_enc: 1, kid: keyId, ...await seal(key, plaintext, eventAad(event, keyId)) };
+        const envelope: Envelope = { es_enc: 1, kid: keyId, ...await seal(key, plaintext, eventAad(event, keyId, tnt)), ...(tnt ? { tnt } : {}) };
         return { ...event, payload: envelope, metadata: { es_key: keyId, es_classification: classification } };
     }
 
-    async decryptEvent(event: EventRecord): Promise<EventRecord> {
+    async decryptEvent(event: EventRecord, kind: 'aggregate' | 'log' = 'aggregate'): Promise<EventRecord> {
         if (!isEnvelope(event.payload)) return event;
         const envelope = event.payload;
+        await this.checkTenant(envelope.tnt, kind, event);
         const label = event.metadata?.es_classification ? { es_classification: event.metadata.es_classification } : {};
         const key = await this.keys.keyForReading(envelope.kid);
         if (!key) return { ...event, payload: {}, metadata: { ...label, es_shredded: true } };
         try {
-            const { p, m } = JSON.parse(fromUtf8(await open(key, envelope.iv, envelope.ct, eventAad(event, envelope.kid))));
+            const { p, m } = JSON.parse(fromUtf8(await open(key, envelope.iv, envelope.ct, eventAad(event, envelope.kid, envelope.tnt))));
             return { ...event, payload: p, metadata: { ...m, ...label } };
         } catch (err) {
             if (err instanceof IntegrityError) {
@@ -153,7 +242,8 @@ export class ComplianceRuntime {
 
     async encryptSnapshot(snapshot: CreateSnapshotInput): Promise<CreateSnapshotInput> {
         const { keyId, key } = await this.keys.keyForWriting(this.scope(snapshot));
-        const envelope: Envelope = { es_enc: 1, kid: keyId, ...await seal(key, utf8(JSON.stringify(snapshot.state ?? null)), snapshotAad(snapshot, keyId)) };
+        const tnt = this.tenantHash();
+        const envelope: Envelope = { es_enc: 1, kid: keyId, ...await seal(key, utf8(JSON.stringify(snapshot.state ?? null)), snapshotAad(snapshot, keyId, tnt)), ...(tnt ? { tnt } : {}) };
         return { ...snapshot, state: envelope };
     }
 
@@ -161,10 +251,11 @@ export class ComplianceRuntime {
     async decryptSnapshot(snapshot: SnapshotRecord | null): Promise<SnapshotRecord | null> {
         if (!snapshot || !isEnvelope(snapshot.state)) return snapshot;
         const envelope = snapshot.state;
+        await this.checkTenant(envelope.tnt, 'aggregate', snapshot);
         const key = await this.keys.keyForReading(envelope.kid);
         if (!key) return null;
         try {
-            return { ...snapshot, state: JSON.parse(fromUtf8(await open(key, envelope.iv, envelope.ct, snapshotAad(snapshot, envelope.kid)))) };
+            return { ...snapshot, state: JSON.parse(fromUtf8(await open(key, envelope.iv, envelope.ct, snapshotAad(snapshot, envelope.kid, envelope.tnt)))) };
         } catch (err) {
             if (err instanceof IntegrityError) {
                 await this.audit({ action: 'integrity.failure', outcome: 'failure', aggregates: [ref(snapshot)], keyId: envelope.kid, detail: `snapshot ${snapshot.id}: ${err.message}` });

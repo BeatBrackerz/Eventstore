@@ -1,7 +1,7 @@
 import {type CreateEventInput, type EventRecord, EventStoreError, type QueryEventsOptions} from "../../domain/index.js";
-import type {IEventRepository, ReadAllQuery, ReadAllResult} from "../../ports/index.js";
+import type {IEventRepository, ReadAllQuery, ReadAllResult, TransportInfo} from "../../ports/index.js";
 import {readAllResult, selectEvents, uuidv7} from "../shared/records.js";
-import {APPEND, parseEntries, type RedisCommandClientLike, type RedisEventStoreOptions, SCAN, toRecord} from "./RedisClient.js";
+import {APPEND, parseEntries, type RedisCommandClientLike, type RedisEventStoreOptions, SCAN, toRecord, redisTransport} from "./RedisClient.js";
 
 /**
  * Event repository on Redis Streams. An append is one Lua script, so it is atomic and appends
@@ -13,6 +13,10 @@ export class RedisEventRepository implements IEventRepository {
 
     constructor(private readonly redis: RedisCommandClientLike, options: RedisEventStoreOptions = {}) {
         this.prefix = options.keyPrefix ?? '{es}:';
+    }
+
+    transport(): TransportInfo {
+        return redisTransport(this.redis);
     }
 
     async saveEvent(event: CreateEventInput, sequenceNumber: number): Promise<EventRecord> {

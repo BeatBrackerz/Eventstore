@@ -1,3 +1,4 @@
+import type {ITransportAware} from "./ITransportAware.js";
 import type {CreateEventInput, EventRecord, Position, QueryEventsOptions, SnapshotRecord} from "../../domain/index.js";
 
 /**
@@ -55,7 +56,7 @@ export interface ReadAllResult {
  * The optional methods are fast paths. They resolve to `undefined` when the backend
  * cannot serve them, in which case the EventStore falls back to the required methods.
  */
-export interface IEventRepository {
+export interface IEventRepository extends ITransportAware {
     saveEvent(event: CreateEventInput, sequenceNumber: number): Promise<EventRecord>;
     saveEvents(events: Array<{ event: CreateEventInput; sequenceNumber: number }>): Promise<EventRecord[]>;
     findEvents(options: QueryEventsOptions): Promise<EventRecord[]>;

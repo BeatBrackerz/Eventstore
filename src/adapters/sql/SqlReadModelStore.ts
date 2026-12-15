@@ -11,7 +11,7 @@ import {
     type ReadModelRow,
     START_POSITION,
 } from "../../domain/index.js";
-import type {IReadModelStore, ProjectionCheckpoint, ProjectionCommit} from "../../ports/index.js";
+import type {IReadModelStore, ProjectionCheckpoint, ProjectionCommit, TransportInfo} from "../../ports/index.js";
 import {limitClause, lockClause, quoteIdentifier, type SqlExecutor} from "./SqlClient.js";
 
 /**
@@ -28,6 +28,10 @@ export class SqlReadModelStore implements IReadModelStore {
     async getCheckpoint(projection: string): Promise<ProjectionCheckpoint | null> {
         const rows = await this.db.query<CheckpointRow>('SELECT version, transaction_id, position FROM es_projections WHERE name = ?', [projection]);
         return rows[0] && Number(rows[0].version) >= 0 ? toCheckpoint(rows[0]) : null;
+    }
+
+    transport(): TransportInfo {
+        return this.db.transport ?? { encrypted: 'unknown', description: `SQL (${this.db.dialect})` };
     }
 
     async commit(commit: ProjectionCommit): Promise<boolean> {
@@ -181,7 +185,7 @@ interface CheckpointRow {
     position: unknown;
 }
 
-const SYSTEM_TABLES = new Set(['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys']);
+const SYSTEM_TABLES = new Set(['es_events', 'es_streams', 'es_log', 'es_snapshots', 'es_projections', 'es_keys', 'es_audit']);
 const OPERATORS: Record<string, string> = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
 
 function toCheckpoint(row: CheckpointRow): ProjectionCheckpoint {

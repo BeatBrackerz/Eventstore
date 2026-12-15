@@ -8,6 +8,9 @@ import {
     type ISequenceRepository,
     type ISnapshotRepository,
     type IKeyStore,
+    type IAuditSink,
+    HashChainedAuditSink,
+    verifyAuditChain,
     LocalKeyProvider,
     MemoryAuditSink,
     MemoryReadModelStore,
@@ -24,6 +27,8 @@ export interface Backend {
     readModelStore?: IReadModelStore;
     /** Store of wrapped data keys (compliance mode) in the same database */
     keyStore?: IKeyStore;
+    /** Audit trail in the same database */
+    auditSink?: IAuditSink;
     close?(): Promise<void>;
 }
 
@@ -186,7 +191,7 @@ export function backendContract(name: string, setup: (() => Promise<Backend>) | 
             const audit = new MemoryAuditSink();
             const c5 = new EventStore({
                 ...backend, cacheService: new NoOpCacheService(),
-                compliance: { mode: 'c5', keyProvider: new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } }), keyStore: backend.keyStore, audit },
+                compliance: { mode: 'c5', allowLocalKeys: true, keyProvider: new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } }), keyStore: backend.keyStore, audit },
             });
             const a = id('c5');
             await c5.appendEvents([ev('Created', a, { name: 'Erika Mustermann' }), ev('Changed', a, { name: 'Erika M.' })]);
@@ -203,6 +208,28 @@ export function backendContract(name: string, setup: (() => Promise<Backend>) | 
             expect(await c5.getLatestSnapshot(a, 'order')).toBeNull();
             expect(await c5.compliance!.verifyAggregate(a, 'order')).toMatchObject({ events: 2, shredded: 2, failures: [] });
             expect(JSON.stringify(audit.entries)).not.toContain('Erika');
+        });
+
+        it('keeps a queryable, chained audit trail', async () => {
+            if (!backend.auditSink) return;
+            const sink = new HashChainedAuditSink(backend.auditSink);
+            const a = id('audit');
+            const at = (n: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, n)).toISOString();
+            await sink.record({ at: at(1), action: 'event.append', outcome: 'success', tenant: prefix, aggregates: [{ type: 'order', id: a }], count: 1 });
+            await sink.record({ at: at(2), action: 'event.read', outcome: 'success', tenant: prefix, aggregates: [{ type: 'order', id: `${a}x` }], count: 2 });
+            await sink.record({ at: at(3), action: 'data.export', outcome: 'success', tenant: `${prefix}-other`, aggregates: [{ type: 'order', id: a }] });
+
+            const own = await backend.auditSink.query!({ tenant: prefix });
+            expect(own.map(e => e.action)).toEqual(['event.append', 'event.read']);
+            expect((await backend.auditSink.query!({ aggregate: { type: 'order', id: a } })).map(e => e.action)).toEqual(['event.append', 'data.export']);
+            expect((await backend.auditSink.query!({ tenant: prefix, from: at(2) })).map(e => e.action)).toEqual(['event.read']);
+            expect((await backend.auditSink.query!({ tenant: prefix, after: own[0].hash })).map(e => e.action)).toEqual(['event.read']);
+
+            const restarted = new HashChainedAuditSink(backend.auditSink); // continues from the stored chain
+            await restarted.record({ at: at(4), action: 'key.shred', outcome: 'success', tenant: prefix });
+            const mine = await backend.auditSink.query!({ tenant: prefix });
+            expect(mine.at(-1)!.prevHash).toBe((await backend.auditSink.query!({}))[(await backend.auditSink.query!({})).length - 2].hash);
+            expect(verifyAuditChain(await backend.auditSink.query!({}))).toBe(-1);
         });
     });
 }

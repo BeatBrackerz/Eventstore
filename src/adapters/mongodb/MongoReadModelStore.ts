@@ -10,7 +10,7 @@ import {
     type ReadModelRow,
     START_POSITION,
 } from "../../domain/index.js";
-import type {IReadModelStore, ProjectionCheckpoint, ProjectionCommit} from "../../ports/index.js";
+import type {IReadModelStore, ProjectionCheckpoint, ProjectionCommit, TransportInfo} from "../../ports/index.js";
 import {type MongoAdapterOptions, type MongoClientLike, MongoCollections, mongoName, type MongoSessionLike, withoutId} from "./MongoClient.js";
 
 /**
@@ -26,6 +26,10 @@ export class MongoReadModelStore implements IReadModelStore {
     constructor(client: MongoClientLike, options: MongoAdapterOptions = {}) {
         this.c = new MongoCollections(client, options);
         this.prefix = options.collectionPrefix ?? 'es_';
+    }
+
+    transport(): TransportInfo {
+        return this.c.transport;
     }
 
     async getCheckpoint(projection: string): Promise<ProjectionCheckpoint | null> {

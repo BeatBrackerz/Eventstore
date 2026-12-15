@@ -9,8 +9,8 @@ import {
     type ReadModelQuery,
     type ReadModelRow,
 } from "../../domain/index.js";
-import type {IReadModelStore, ProjectionCheckpoint, ProjectionCommit} from "../../ports/index.js";
-import {type AnySupabaseClient, DEFAULT_PAGE_SIZE, RpcSupport} from "./SupabaseClient.js";
+import type {IReadModelStore, ProjectionCheckpoint, ProjectionCommit, TransportInfo} from "../../ports/index.js";
+import {type AnySupabaseClient, DEFAULT_PAGE_SIZE, RpcSupport, supabaseTransport} from "./SupabaseClient.js";
 
 export interface SupabaseReadModelStoreOptions {
     /** Rows per request when a query asks for more; must not exceed PostgREST's max-rows (default: 1000) */
@@ -42,6 +42,10 @@ export class SupabaseReadModelStore implements IReadModelStore {
         // Projections cannot work without the database functions, so they are required
         this.rpc = new RpcSupport(client, true);
         this.pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+    }
+
+    transport(): TransportInfo {
+        return supabaseTransport(this.client);
     }
 
     async getCheckpoint(projection: string): Promise<ProjectionCheckpoint | null> {

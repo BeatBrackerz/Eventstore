@@ -16,14 +16,18 @@ import type {CollectionTarget, ProjectionEngine} from "./ProjectionEngine.js";
  * Reads read models: by key or with a query, from whichever store holds the collection
  */
 export class ReadModels implements IReadModels {
-    constructor(private readonly engine: ProjectionEngine) {}
+    constructor(private readonly engine: ProjectionEngine, private readonly tenant?: () => string | undefined) {}
 
     /**
      * Row of a collection by key
      */
     async get<T = ReadModelRow>(collection: string, key: ReadModelKey, options: ConsistencyOptions = {}): Promise<T | null> {
         const target = await this.resolve(collection, options);
-        return target.store.get<T>(target.collection, normalizeKey(target.collection, key));
+        const row = await target.store.get<T>(target.collection, normalizeKey(target.collection, key));
+        const column = target.collection.tenantColumn;
+        if (!column || row === null) return row;
+        // A row of another tenant is reported as missing
+        return (row as Record<string, unknown>)[column] === this.currentTenant(collection) ? row : null;
     }
 
     /**
@@ -32,7 +36,10 @@ export class ReadModels implements IReadModels {
     async find<T = ReadModelRow>(collection: string, query: ReadModelQuery & ConsistencyOptions = {}): Promise<ReadModelPage<T>> {
         const { consistentWith, timeoutMs, ...rest } = query;
         const target = await this.resolve(collection, { consistentWith, timeoutMs });
-        return target.store.find<T>(target.collection, rest);
+        const column = target.collection.tenantColumn;
+        if (!column) return target.store.find<T>(target.collection, rest);
+        // The caller's tenant replaces any filter on the tenant column
+        return target.store.find<T>(target.collection, { ...rest, filter: { ...rest.filter, [column]: this.currentTenant(collection) } });
     }
 
     /**
@@ -46,6 +53,12 @@ export class ReadModels implements IReadModels {
         const names = options.collections?.map(name => this.engine.collection(name).projection)
             .filter((name): name is string => name !== undefined);
         await this.engine.waitFor(toPosition(events), names, options.timeoutMs);
+    }
+
+    private currentTenant(collection: string): string {
+        const tenant = this.tenant?.();
+        if (!tenant) throw new EventStoreError(`Access denied: collection ${collection} is tenant-separated and the call has no tenant (compliance.tenant)`);
+        return tenant;
     }
 
     private async resolve(collection: string, options: ConsistencyOptions): Promise<CollectionTarget> {

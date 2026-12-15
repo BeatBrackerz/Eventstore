@@ -1,5 +1,5 @@
 import type {CreateSnapshotInput, SnapshotRecord} from "../../domain/index.js";
-import type {ISnapshotRepository} from "../../ports/index.js";
+import type {ISnapshotRepository, TransportInfo} from "../../ports/index.js";
 import {newSnapshotRecord} from "../shared/records.js";
 import {type MongoAdapterOptions, type MongoClientLike, MongoCollections, withoutId} from "./MongoClient.js";
 
@@ -13,6 +13,10 @@ export class MongoSnapshotRepository implements ISnapshotRepository {
 
     constructor(client: MongoClientLike, options: MongoAdapterOptions = {}) {
         this.c = new MongoCollections(client, options);
+    }
+
+    transport(): TransportInfo {
+        return this.c.transport;
     }
 
     async saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord> {

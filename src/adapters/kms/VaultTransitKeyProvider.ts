@@ -1,5 +1,6 @@
 import {EventStoreError} from "../../domain/index.js";
-import type {IKeyProvider} from "../../ports/index.js";
+import type {IKeyProvider, TransportInfo} from "../../ports/index.js";
+import {urlTransport} from "../shared/transport.js";
 import {fromBase64, toBase64} from "../shared/encoding.js";
 
 /**
@@ -19,11 +20,15 @@ export class VaultTransitKeyProvider implements IKeyProvider {
         namespace?: string; // Vault Enterprise / HCP namespace
         fetch?: typeof globalThis.fetch;
     }) {
-        if (!/^https:\/\//.test(options.address) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(options.address)) {
+        if (!options.address.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(options.address)) {
             throw new EventStoreError('Vault must be reached over HTTPS');
         }
         this.keyId = options.keyName;
         this.fetch = options.fetch ?? globalThis.fetch;
+    }
+
+    transport(): TransportInfo {
+        return urlTransport(this.options.address, 'Vault Transit');
     }
 
     async wrap(dataKey: Uint8Array, context: string): Promise<{ wrappedKey: string; keyId: string }> {

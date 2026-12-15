@@ -18,6 +18,7 @@ import {
     NoOpCacheService,
     sqliteExecutor,
     SqlEventRepository,
+    SqlAuditSink,
     SqlKeyStore,
     SqlSequenceRepository,
     SqlSnapshotRepository,
@@ -35,7 +36,7 @@ async function setup(overrides: Partial<ComplianceConfig> = {}, cacheService = n
     const audit = new MemoryAuditSink();
     const keyStore = new SqlKeyStore(executor);
     const keyProvider = new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } });
-    const compliance: ComplianceConfig = { mode: 'c5', keyProvider, keyStore, audit, actor: () => 'alice', ...overrides };
+    const compliance: ComplianceConfig = { mode: 'c5', allowLocalKeys: true, keyProvider, keyStore, audit, actor: () => 'alice', ...overrides };
     const store = new EventStore({
         eventRepository: new SqlEventRepository(executor),
         sequenceRepository: new SqlSequenceRepository(executor),
@@ -55,9 +56,55 @@ describe('C5 compliance mode', () => {
         const base = { eventRepository: {} as never, sequenceRepository: {} as never, snapshotRepository: {} as never, cacheService: new NoOpCacheService() };
         const keyProvider = new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } });
         expect(() => new EventStore({ ...base, compliance: { mode: 'c5', keyStore: new MemoryKeyStore(), audit: new MemoryAuditSink() } as never })).toThrow(/keyProvider/);
-        expect(() => new EventStore({ ...base, compliance: { mode: 'c5', keyProvider, audit: new MemoryAuditSink() } as never })).toThrow(/keyStore/);
-        expect(() => new EventStore({ ...base, compliance: { mode: 'c5', keyProvider, keyStore: new MemoryKeyStore() } as never })).toThrow(/audit/);
+        expect(() => new EventStore({ ...base, compliance: { mode: 'c5', allowLocalKeys: true, keyProvider, audit: new MemoryAuditSink() } as never })).toThrow(/keyStore/);
+        expect(() => new EventStore({ ...base, compliance: { mode: 'c5', allowLocalKeys: true, keyProvider, keyStore: new MemoryKeyStore() } as never })).toThrow(/audit/);
         expect(() => new EventStore({ ...base, compliance: { mode: 'other' } as never })).toThrow(/Unknown compliance mode/);
+    });
+
+    it('refuses a key encryption key in process memory unless explicitly allowed (T-001, CRY-10)', async () => {
+        const base = { eventRepository: {} as never, sequenceRepository: {} as never, snapshotRepository: {} as never, cacheService: new NoOpCacheService() };
+        const keyProvider = new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } });
+        expect(() => new EventStore({ ...base, compliance: { mode: 'c5', keyProvider, keyStore: new MemoryKeyStore(), audit: new MemoryAuditSink() } })).toThrow(/LocalKeyProvider/);
+
+        const { store, audit } = await setup();
+        await store.appendEvent(ev('Registered', 'c1', { name: 'x' }));
+        expect(audit.entries[0]).toMatchObject({ action: 'config.warning', detail: expect.stringMatching(/LocalKeyProvider/) });
+    });
+
+    it('erases read model rows with the keys and returns the evidence (T-002, PI-03)', async () => {
+        const { compliance, executor, audit } = await setup();
+        const readModels = new MemoryReadModelStore();
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(), compliance, readModelStore: readModels,
+            projections: [
+                { name: 'names', collections: ['names'], handlers: { Registered: (e, ctx) => ctx.upsert('names', { id: e.aggregate_id, name: e.payload.name }) } },
+                {
+                    name: 'by-email', collections: [{ name: 'emails', key: ['email', 'customer'] }],
+                    handlers: { Registered: (e, ctx) => ctx.upsert('emails', { email: e.payload.email, customer: e.aggregate_id }) },
+                    onShred: async (target, ctx) => { if ('aggregateId' in target) ctx.delete('emails', { email: 'erika@example.com', customer: target.aggregateId }); },
+                },
+            ],
+        });
+        await store.appendEvents([ev('Registered', 'c1', { name: SECRET, email: 'erika@example.com' }), ev('Registered', 'c2', { name: 'keep', email: 'k@example.com' })]);
+        expect(await store.readModels.get('names', 'c1')).toMatchObject({ name: SECRET });
+
+        const proof = await store.compliance!.erase({ aggregateType: 'customer', aggregateId: 'c1' });
+        expect(proof).toMatchObject({ keysDestroyed: 1, cachesCleared: true, scope: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        expect(proof.readModels).toEqual(expect.arrayContaining([
+            { projection: 'names', handled: 'default', changes: 1 },
+            { projection: 'by-email', handled: 'handler', changes: 1 },
+        ]));
+        expect(await store.readModels.get('names', 'c1')).toBeNull();
+        expect(await store.readModels.find('emails', { filter: { customer: 'c1' } })).toEqual({ items: [] });
+        expect(await store.readModels.get('names', 'c2')).toMatchObject({ name: 'keep' });
+        expect(audit.entries.find(e => e.action === 'data.erasure')).toMatchObject({ aggregates: [{ type: 'customer', id: 'c1' }], count: 1 });
+
+        // A rebuild does not bring erased data back: shredded events are skipped
+        await store.projections.rebuild('names');
+        expect(await store.readModels.get('names', 'c1')).toBeNull();
+        expect(await store.readModels.get('names', 'c2')).toMatchObject({ name: 'keep' });
+        expect(JSON.stringify(audit.entries)).not.toContain('Erika');
     });
 
     it('stores payload and metadata only encrypted and returns them decrypted', async () => {
@@ -148,7 +195,7 @@ describe('C5 compliance mode', () => {
         const rotated = new EventStore({
             eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
             snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
-            compliance: { mode: 'c5', keyStore, audit, keyProvider: new LocalKeyProvider({ keys: { k1: first, k2: second }, currentKeyId: 'k2' }) },
+            compliance: { mode: 'c5', allowLocalKeys: true, keyStore, audit, keyProvider: new LocalKeyProvider({ keys: { k1: first, k2: second }, currentKeyId: 'k2' }) },
         });
         expect(await rotated.compliance!.rotateKeyEncryptionKeys()).toBe(1);
         expect(raw('SELECT kek_id FROM es_keys').map(r => r.kek_id)).toEqual(['k2']);
@@ -157,7 +204,7 @@ describe('C5 compliance mode', () => {
         const retired = new EventStore({
             eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
             snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
-            compliance: { mode: 'c5', keyStore, audit, keyProvider: new LocalKeyProvider({ keys: { k2: second } }) },
+            compliance: { mode: 'c5', allowLocalKeys: true, keyStore, audit, keyProvider: new LocalKeyProvider({ keys: { k2: second } }) },
         });
         expect((await retired.getAggregateEvents('c1', 'customer'))[0].payload).toEqual({ name: SECRET });
     });
@@ -270,5 +317,185 @@ describe('KMS key providers', () => {
         expect(requests[0].url).toBe('https://vault.example.com:8200/v1/transit/encrypt/events');
         expect(requests[0].init.headers).toMatchObject({ 'x-vault-token': 's.token', 'x-vault-namespace': 'eu' });
         expect(JSON.parse(String(requests[0].init.body)).associated_data).toBe(Buffer.from('ctx').toString('base64'));
+    });
+});
+
+describe('tenant separation (T-004, OPS-30/31)', () => {
+    async function tenantStore(cacheService: never = new NoOpCacheService() as never) {
+        let current: string | undefined;
+        const { executor, audit } = await setup();
+        const readModels = new MemoryReadModelStore();
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService, readModelStore: readModels,
+            compliance: {
+                mode: 'c5', allowLocalKeys: true, audit, keyStore: new SqlKeyStore(executor),
+                keyProvider: new LocalKeyProvider({ keys: { k1: LocalKeyProvider.generateKey() } }), tenant: () => current,
+            },
+            projections: [{
+                name: 'customers', collections: [{ name: 'customers', tenantColumn: 'tenant' }],
+                handlers: { Registered: (e, ctx) => ctx.upsert('customers', { id: e.aggregate_id, tenant: e.metadata.tenant, name: e.payload.name }) },
+            }],
+        });
+        const as = <T>(tenant: string | undefined, work: () => Promise<T>) => { current = tenant; return work().finally(() => { current = undefined; }); };
+        return { store, audit, as };
+    }
+
+    it('denies another tenant and callers without a tenant, and audits it', async () => {
+        const { store, audit, as } = await tenantStore();
+        await as('acme', () => store.appendEvent(ev('Registered', 'c1', { name: SECRET }, { tenant: 'acme' })));
+        expect((await as('acme', () => store.getAggregateEvents('c1', 'customer')))[0].payload).toEqual({ name: SECRET });
+
+        await expect(as('globex', () => store.getAggregateEvents('c1', 'customer'))).rejects.toThrow(/Access denied/);
+        await expect(as(undefined, () => store.getAggregateEvents('c1', 'customer'))).rejects.toThrow(/Access denied/);
+        await expect(as(undefined, () => store.appendEvent(ev('Registered', 'c2', { name: 'x' })))).rejects.toThrow(/needs a tenant/);
+        expect(audit.entries.filter(e => e.action === 'access.denied')).toHaveLength(2);
+        expect(audit.entries.find(e => e.action === 'event.append')).toMatchObject({ tenant: 'acme' });
+    });
+
+    it('keeps tenants apart in read models and caches; projection workers see all tenants', async () => {
+        const { store, as } = await tenantStore(new SharedCache() as never);
+        await as('acme', () => store.appendEvent(ev('Registered', 'a1', { name: 'Acme customer' }, { tenant: 'acme' })));
+        await as('globex', () => store.appendEvent(ev('Registered', 'g1', { name: 'Globex customer' }, { tenant: 'globex' })));
+        await store.projections.catchUp();
+
+        expect((await as('acme', () => store.readModels.find('customers', { filter: { tenant: 'globex' } }))).items.map(r => r.id)).toEqual(['a1']);
+        expect(await as('acme', () => store.readModels.get('customers', 'g1'))).toBeNull();
+        expect(await as('globex', () => store.readModels.get('customers', 'g1'))).toMatchObject({ name: 'Globex customer' });
+        await expect(as(undefined, () => store.readModels.find('customers'))).rejects.toThrow(/Access denied/);
+
+        // The cached stream of acme's aggregate is no shortcut for globex
+        await as('acme', () => store.getAggregateEvents('a1', 'customer'));
+        await expect(as('globex', () => store.getAggregateEvents('a1', 'customer'))).rejects.toThrow(/Access denied/);
+    });
+
+    it('binds the tenant to the ciphertext: a forged tenant marker fails the integrity check', async () => {
+        const { executor } = await setup();
+        let current: string | undefined = 'acme';
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, audit: new MemoryAuditSink(), keyStore: new SqlKeyStore(executor), keyProvider: new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } }), tenant: () => current },
+        });
+        await store.appendEvent(ev('Registered', 'c1', { name: SECRET }));
+        const [row] = await executor.query<{ payload: string }>("SELECT payload FROM es_events WHERE aggregate_id = 'c1'");
+        const envelope = JSON.parse(row.payload);
+        const { createHash } = await import('node:crypto');
+        envelope.tnt = createHash('sha256').update('es-tenant:globex').digest('hex');
+        await executor.query("UPDATE es_events SET payload = ? WHERE aggregate_id = 'c1'", [JSON.stringify(envelope)]);
+        current = 'globex';
+        await expect(store.getAggregateEvents('c1', 'customer')).rejects.toThrow(IntegrityError);
+    });
+});
+
+describe('log redaction (T-014, OPS-10/11)', () => {
+    it('logs error names and codes only in the compliance mode, never quoted data', async () => {
+        const logged: string[] = [];
+        const logger = { warn: (m: string, c?: object) => { logged.push(`${m} ${JSON.stringify(c)}`); }, error: (m: string, c?: object) => { logged.push(`${m} ${JSON.stringify(c)}`); } };
+        const failingCache = Object.assign(new SharedCache(), {
+            get: async () => { throw Object.assign(new Error(`cache down while reading ${SECRET}`), { code: 'ECONNRESET' }); },
+        });
+        const { executor } = await setup();
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: failingCache as never, logger,
+            readModelStore: new MemoryReadModelStore(),
+            compliance: { mode: 'c5', allowLocalKeys: true, audit: new MemoryAuditSink(), keyStore: new SqlKeyStore(executor), keyProvider: new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } }) },
+            projections: [{ name: 'p', mode: 'async', collections: ['c'], handlers: { Registered: e => { throw new Error(`cannot index ${e.payload.name}`); } } }],
+        });
+        await store.appendEvent(ev('Registered', 'c1', { name: SECRET }));
+        expect((await store.getAggregateEvents('c1', 'customer'))[0].payload).toEqual({ name: SECRET });
+        store.projections.start({ intervalMs: 10 });
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await store.projections.stop();
+
+        expect(logged.some(l => l.includes('cache read failed') && l.includes('ECONNRESET'))).toBe(true);
+        expect(logged.some(l => l.includes('projection p failed') && l.includes('"error":"Error"'))).toBe(true);
+        expect(logged.join('\n')).not.toContain('Erika');
+    });
+});
+
+describe('data key compromise (T-019, CRY-13)', () => {
+    it('starts a new data key at once; old records stay readable, new ones use the new key', async () => {
+        const { store, audit, raw } = await setup();
+        await store.appendEvent(ev('Registered', 'c1', { name: 'before' }));
+        const before = JSON.parse(raw('SELECT payload FROM es_events')[0].payload).kid;
+        const rotated = await store.compliance!.rotateDataKey({ aggregateType: 'customer', aggregateId: 'c1' }, 'suspected leak INC-42');
+        expect(rotated).not.toBe(before);
+        await store.appendEvent(ev('Renamed', 'c1', { name: 'after' }));
+        expect(raw('SELECT payload FROM es_events ORDER BY sequence_number').map(r => JSON.parse(r.payload).kid)).toEqual([before, rotated]);
+        expect((await store.getAggregateEvents('c1', 'customer')).map(e => e.payload.name)).toEqual(['before', 'after']);
+        expect(audit.entries.find(e => e.action === 'key.create' && e.detail?.includes('INC-42'))).toMatchObject({ keyId: rotated });
+    });
+});
+
+describe('audit trail store, chain anchor and monitoring (T-015, T-018, OPS-14/17, PSS-04)', () => {
+    it('continues the hash chain across restarts and detects a changed stored entry', async () => {
+        const { db, executor } = await setup();
+        const make = () => new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, keyStore: new SqlKeyStore(executor), audit: new HashChainedAuditSink(new SqlAuditSink(executor)),
+                keyProvider: new LocalKeyProvider({ keys: { k: 'tQJ0dI5Y4y2l8x2p3iFq3b6c5U7q8p9r0s1t2u3v4w8=' } }) },
+        });
+        await make().appendEvent(ev('Registered', 'c1', { name: SECRET }));
+        const restarted = make(); // new process: the chain continues from the newest stored entry
+        await restarted.appendEvent(ev('Renamed', 'c1', { name: 'x' }));
+        expect(await restarted.compliance!.verifyAuditTrail()).toMatchObject({ brokenAt: -1 });
+        const { entries } = await restarted.compliance!.verifyAuditTrail();
+        expect(entries).toBeGreaterThanOrEqual(4);
+
+        const [row] = db.prepare("SELECT seq, entry FROM es_audit WHERE action = 'event.append' ORDER BY seq LIMIT 1").all() as Array<{ seq: number; entry: string }>;
+        db.prepare('UPDATE es_audit SET entry = ? WHERE seq = ?').run(JSON.stringify({ ...JSON.parse(row.entry), actor: 'mallory' }), row.seq);
+        expect((await restarted.compliance!.verifyAuditTrail()).brokenAt).toBe(row.seq - 1);
+        expect(JSON.stringify(db.prepare('SELECT entry FROM es_audit').all())).not.toContain('Erika');
+    });
+
+    it('fails the operation and calls onAuditFailure when the audit trail is unavailable', async () => {
+        const { executor, keyProvider } = await setup();
+        const failures: string[] = [];
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, keyProvider, keyStore: new SqlKeyStore(executor),
+                audit: { record: () => { throw new Error('SIEM down'); } }, onAuditFailure: (_, entry) => failures.push(entry.action) },
+        });
+        await expect(store.appendEvent(ev('Registered', 'c1', { name: SECRET }))).rejects.toThrow(/Audit trail unavailable/);
+        expect(failures.length).toBeGreaterThan(0);
+    });
+
+    it('lets each tenant query only its own audit entries', async () => {
+        const { executor } = await setup();
+        let current: string | undefined;
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: new NoOpCacheService(),
+            compliance: { mode: 'c5', allowLocalKeys: true, tenant: () => current, keyStore: new SqlKeyStore(executor), audit: new SqlAuditSink(executor),
+                keyProvider: new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } }) },
+        });
+        current = 'acme'; await store.appendEvent(ev('Registered', 'a1', { name: 'a' }));
+        current = 'globex'; await store.appendEvent(ev('Registered', 'g1', { name: 'g' }));
+        current = 'acme';
+        const own = await store.compliance!.queryAudit({ tenant: 'globex' });
+        expect(own.length).toBeGreaterThan(0);
+        expect(own.every(e => e.tenant === 'acme')).toBe(true);
+        expect((await store.compliance!.queryAudit({ aggregate: { type: 'customer', id: 'a1' } })).map(e => e.action)).toContain('event.append');
+        current = undefined;
+        await expect(store.compliance!.queryAudit()).rejects.toThrow(/needs a tenant/);
+    });
+});
+
+describe('export integrity (T-020, PI-01)', () => {
+    it('signs exports with an HMAC and rejects changed ones', async () => {
+        const { store } = await setup();
+        await store.appendEvents([ev('Registered', 'c1', { name: SECRET }), ev('Renamed', 'c1', { name: 'x' })]);
+        const exported = await store.compliance!.exportAggregate('c1', 'customer');
+        expect(exported.integrity).toMatchObject({ algorithm: 'HMAC-SHA-256', mac: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        expect(await store.compliance!.verifyExport(structuredClone(exported))).toBe(true);
+
+        const changed = structuredClone(exported);
+        changed.events[0].payload.name = 'Someone else';
+        expect(await store.compliance!.verifyExport(changed)).toBe(false);
+        expect(await store.compliance!.verifyExport({ ...structuredClone(exported), events: exported.events.slice(1) })).toBe(false);
     });
 });

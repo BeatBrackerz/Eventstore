@@ -1,5 +1,5 @@
 import type {CreateEventInput, EventRecord, QueryEventsOptions} from "../../domain/index.js";
-import type {IEventRepository, LoadedStream, ReadAllQuery, ReadAllResult, StreamQuery} from "../../ports/index.js";
+import type {IEventRepository, LoadedStream, ReadAllQuery, ReadAllResult, StreamQuery, TransportInfo} from "../../ports/index.js";
 import {buildAppend, groupByStream, logPosition, newEventRecord} from "../shared/records.js";
 import {type MongoAdapterOptions, type MongoClientLike, MongoCollections, type MongoSessionLike, updatedDocument, withoutId} from "./MongoClient.js";
 
@@ -17,6 +17,10 @@ export class MongoEventRepository implements IEventRepository {
 
     constructor(client: MongoClientLike, options: MongoAdapterOptions = {}) {
         this.c = new MongoCollections(client, options);
+    }
+
+    transport(): TransportInfo {
+        return this.c.transport;
     }
 
     async saveEvent(event: CreateEventInput, sequenceNumber: number): Promise<EventRecord> {

@@ -1,5 +1,5 @@
-import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import type {RedisCommandClientLike, RedisEventStoreOptions} from "./RedisClient.js";
+import type {IKeyStore, StoredDataKey, TransportInfo} from "../../ports/index.js";
+import {type RedisCommandClientLike, type RedisEventStoreOptions, redisTransport} from "./RedisClient.js";
 
 // Keys: <p>key:<keyId> (string, JSON)   <p>keyscope:<scope> (sorted set of key ids by creation time)
 //       <p>keys (sorted set of all key ids, score 0: ordered by id)
@@ -12,6 +12,10 @@ export class RedisKeyStore implements IKeyStore {
 
     constructor(private readonly redis: RedisCommandClientLike, options: RedisEventStoreOptions = {}) {
         this.prefix = options.keyPrefix ?? '{es}:';
+    }
+
+    transport(): TransportInfo {
+        return redisTransport(this.redis);
     }
 
     async get(keyId: string): Promise<StoredDataKey | null> {

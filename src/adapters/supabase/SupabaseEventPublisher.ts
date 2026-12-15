@@ -1,6 +1,7 @@
-import type {IEventPublisher} from "../../ports/index.js";
+import {randomUUID} from "node:crypto";
+import type {IEventPublisher, TransportInfo} from "../../ports/index.js";
 import type {EventRecord, QueryEventsOptions} from "../../domain/index.js";
-import type {AnySupabaseClient} from "./SupabaseClient.js";
+import {type AnySupabaseClient, supabaseTransport} from "./SupabaseClient.js";
 
 let subscriptionCounter = 0;
 
@@ -17,7 +18,7 @@ export class SupabaseEventPublisher implements IEventPublisher {
 
         // Every subscription needs its own channel: supabase-js returns the existing channel for a
         // known topic, and listeners cannot be added to a channel that is already subscribed.
-        const topic = `events-changes-${++subscriptionCounter}-${Math.random().toString(36).slice(2, 10)}`;
+        const topic = `events-changes-${++subscriptionCounter}-${randomUUID()}`;
 
         const channel = this.client
             .channel(topic)
@@ -36,6 +37,10 @@ export class SupabaseEventPublisher implements IEventPublisher {
         return () => {
             void this.client.removeChannel(channel);
         };
+    }
+
+    transport(): TransportInfo {
+        return supabaseTransport(this.client);
     }
 
     private buildRealtimeFilter(options?: QueryEventsOptions): string | undefined {

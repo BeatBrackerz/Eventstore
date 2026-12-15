@@ -1,3 +1,4 @@
+import type {ITransportAware} from "./ITransportAware.js";
 import type {Position, ReadModelChange, ReadModelCollection, ReadModelPage, ReadModelQuery, ReadModelRow} from "../../domain/index.js";
 
 /**
@@ -23,7 +24,7 @@ export interface ProjectionCommit {
  * Port: Read Model Store
  * Defines contract for storing and querying read models (tables, search indices)
  */
-export interface IReadModelStore {
+export interface IReadModelStore extends ITransportAware {
     getCheckpoint(projection: string): Promise<ProjectionCheckpoint | null>;
     /**
      * Apply the changes and move the checkpoint from `expected` to `next`. Resolves to false

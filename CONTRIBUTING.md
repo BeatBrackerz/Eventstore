@@ -41,3 +41,11 @@ git worktree add /tmp/eventstore-baseline v1.1.1
 npm run build
 BENCH_BASELINE=/tmp/eventstore-baseline/dist/cjs/index.js npm run bench
 ```
+
+## Change management (C5 DEV-03, DEV-06, DEV-10, DEV-15)
+
+- **Every change goes through a pull request** into `main`: the ruleset in [`compliance/evidence/ruleset-main.json`](compliance/evidence/ruleset-main.json) (import it under Settings → Rules) requires a reviewed pull request, a code owner review for security-relevant paths (`.github/CODEOWNERS`), all CI checks green (tests, databases, CodeQL, Gitleaks), signed commits and forbids force pushes.
+- **Fill in the pull request template**: category, risk assessment, tests (positive and negative cases for security functions), rollback.
+- **Releases** are created by semantic-release after the merge and wait in the GitHub environment `release` until a required reviewer approves them (Settings → Environments → `release` → Required reviewers; not the author of the change). Approve when: CI on `main` is green, the release notes match the merged changes, no open CRITICAL/HIGH security advisory affects the release.
+- **Emergency changes (hotfixes)**: for a vulnerability being exploited or data at risk, a maintainer may merge with an expedited review (one reviewer, CI green). Within 2 working days: a follow-up issue labelled `emergency-change` documents cause, change, risk and the after-the-fact review, which is linked from the pull request.
+

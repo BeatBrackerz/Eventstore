@@ -1,6 +1,6 @@
-import type {ISequenceRepository} from "../../ports/index.js";
+import type {ISequenceRepository, TransportInfo} from "../../ports/index.js";
 import {EventStoreError} from "../../domain/index.js";
-import type {AnySupabaseClient} from "./SupabaseClient.js";
+import {type AnySupabaseClient, supabaseTransport} from "./SupabaseClient.js";
 
 /**
  * Adapter: Supabase Sequence Repository
@@ -24,6 +24,10 @@ export class SupabaseSequenceRepository implements ISequenceRepository {
 
         if (error) throw new EventStoreError(`Failed to get sequence: ${error.message}`, error);
         return data?.last_sequence ?? 0;
+    }
+
+    transport(): TransportInfo {
+        return supabaseTransport(this.client);
     }
 
     async getNextSequence(aggregateId: string, aggregateType: string, count: number = 1): Promise<number> {

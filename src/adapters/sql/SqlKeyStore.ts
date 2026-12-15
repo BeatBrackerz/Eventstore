@@ -1,4 +1,4 @@
-import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
+import type {IKeyStore, StoredDataKey, TransportInfo} from "../../ports/index.js";
 import {isoTimestamp} from "../shared/records.js";
 import {limitClause, type SqlExecutor} from "./SqlClient.js";
 
@@ -13,6 +13,10 @@ export class SqlKeyStore implements IKeyStore {
 
     async get(keyId: string): Promise<StoredDataKey | null> {
         return this.one(' WHERE key_id = ?', [keyId]);
+    }
+
+    transport(): TransportInfo {
+        return this.db.transport ?? { encrypted: 'unknown', description: `SQL (${this.db.dialect})` };
     }
 
     async findLatest(scope: string): Promise<StoredDataKey | null> {

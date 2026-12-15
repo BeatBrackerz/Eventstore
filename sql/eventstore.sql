@@ -156,6 +156,40 @@ create index if not exists es_keys_scope_idx on public.es_keys (scope, created_a
 
 alter table public.es_keys enable row level security;
 
+-- Audit trail of the compliance mode (SupabaseAuditSink): append-only – updates, deletes and
+-- truncation are rejected for every role (C5 OPS-14). Only the server writes and reads it.
+create table if not exists public.es_audit (
+  seq bigint generated always as identity primary key,
+  at timestamp with time zone not null,
+  action text not null,
+  outcome text not null,
+  tenant text,
+  aggregates text,
+  hash text,
+  entry jsonb not null
+);
+
+create index if not exists es_audit_tenant_idx on public.es_audit (tenant, at);
+
+alter table public.es_audit enable row level security;
+
+create or replace function public.es_audit_append_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'eventstore: the audit trail is append-only (% rejected)', tg_op using errcode = '42501';
+end;
+$$;
+
+drop trigger if exists es_audit_append_only on public.es_audit;
+create trigger es_audit_append_only before update or delete on public.es_audit
+  for each row execute function public.es_audit_append_only();
+drop trigger if exists es_audit_no_truncate on public.es_audit;
+create trigger es_audit_no_truncate before truncate on public.es_audit
+  for each statement execute function public.es_audit_append_only();
+
 do $$
 declare
   v_table text;
@@ -1499,10 +1533,12 @@ begin
         execute format('grant execute on function public.es_read_all, public.es_project, public.es_reset_projection to %I', v_role);
         execute format('grant select on public.es_projection_status to %I', v_role);
         execute format('grant select, insert, update, delete on public.es_keys to %I', v_role);
+        execute format('grant select, insert on public.es_audit to %I', v_role);
       else
         execute format('revoke execute on function public.es_read_all, public.es_project, public.es_reset_projection from %I', v_role);
         execute format('revoke all on public.es_projection_status from %I', v_role);
         execute format('revoke all on public.es_keys from %I', v_role);
+        execute format('revoke all on public.es_audit from %I', v_role);
       end if;
     end if;
   end loop;

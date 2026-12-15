@@ -1,3 +1,4 @@
+import type {ITransportAware} from "./ITransportAware.js";
 /**
  * A data encryption key, wrapped by a key encryption key
  */
@@ -15,7 +16,7 @@ export interface StoredDataKey {
  * Deleting a scope's keys makes every record encrypted with them unreadable for good,
  * in the database and in all of its backups (crypto-shredding).
  */
-export interface IKeyStore {
+export interface IKeyStore extends ITransportAware {
     get(keyId: string): Promise<StoredDataKey | null>;
     /** Newest key of a scope */
     findLatest(scope: string): Promise<StoredDataKey | null>;

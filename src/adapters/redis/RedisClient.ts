@@ -1,3 +1,5 @@
+import {tlsOption} from "../shared/transport.js";
+import type {ILogger, TransportInfo} from "../../ports/index.js";
 import type {EventRecord} from "../../domain/index.js";
 
 /**
@@ -7,6 +9,7 @@ import type {EventRecord} from "../../domain/index.js";
  * does not have to be installed unless you actually use Redis.
  */
 export interface RedisClientLike {
+    options?: RedisConnectionOptions;
     get(key: string): Promise<string | null>;
     set(key: string, value: string, secondsToken: 'EX', seconds: number): Promise<unknown>;
     unlink(...keys: string[]): Promise<number>;
@@ -27,6 +30,8 @@ export interface RedisCacheOptions {
         aggregateEvents?: number;
     };
     keyPrefix?: string;
+    logger?: ILogger; // Where failed cache operations are reported (default: console); they never fail the caller
+    redact?: boolean; // Log error names and codes only (set by the compliance mode)
 }
 
 /**
@@ -34,6 +39,7 @@ export interface RedisCacheOptions {
  * `Cluster`) satisfy it with their generic `call` method.
  */
 export interface RedisCommandClientLike {
+    options?: RedisConnectionOptions;
     call(command: string, ...args: Array<string | number>): Promise<unknown>;
 }
 
@@ -106,4 +112,18 @@ export function parseEntries(reply: unknown): EventRecord[] {
         for (let i = 0; i < fields.length; i += 2) values[fields[i]] = fields[i + 1];
         return toRecord(JSON.parse(values.e), Number(values.s), Number(values.p));
     });
+}
+
+/** Connection settings of an ioredis client (`Redis.options`, `Cluster.options.redisOptions`) */
+export interface RedisConnectionOptions {
+    host?: string;
+    tls?: unknown;
+    redisOptions?: { tls?: unknown };
+}
+
+/** Transport of a Redis client (C5 CRY-04): rediss:// URLs and the `tls` option encrypt */
+export function redisTransport(client: { options?: RedisConnectionOptions }): TransportInfo {
+    const options = client.options;
+    if (!options) return { encrypted: 'unknown', description: 'Redis' };
+    return { encrypted: tlsOption(options.tls ?? options.redisOptions?.tls), host: options.host, description: 'Redis (ioredis)' };
 }

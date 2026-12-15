@@ -1,6 +1,6 @@
-import type {ISnapshotRepository} from "../../ports/index.js";
+import type {ISnapshotRepository, TransportInfo} from "../../ports/index.js";
 import {CreateSnapshotInput, EventStoreError, SnapshotRecord} from "../../domain/index.js";
-import type {AnySupabaseClient, SupabaseAdapterOptions} from "./SupabaseClient.js";
+import {type AnySupabaseClient, type SupabaseAdapterOptions, supabaseTransport} from "./SupabaseClient.js";
 
 /**
  * Adapter: Supabase Snapshot Repository
@@ -20,6 +20,10 @@ export class SupabaseSnapshotRepository implements ISnapshotRepository {
 
         if (error) throw new EventStoreError(`Failed to save snapshot: ${error.message}`, error);
         return data as SnapshotRecord;
+    }
+
+    transport(): TransportInfo {
+        return supabaseTransport(this.client);
     }
 
     async saveSnapshots(snapshots: CreateSnapshotInput[]): Promise<SnapshotRecord[]> {

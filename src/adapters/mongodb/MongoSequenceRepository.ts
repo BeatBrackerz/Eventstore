@@ -1,4 +1,4 @@
-import type {ISequenceRepository} from "../../ports/index.js";
+import type {ISequenceRepository, TransportInfo} from "../../ports/index.js";
 import {type MongoAdapterOptions, type MongoClientLike, MongoCollections, updatedDocument} from "./MongoClient.js";
 import {streamId} from "./MongoEventRepository.js";
 
@@ -10,6 +10,10 @@ export class MongoSequenceRepository implements ISequenceRepository {
 
     constructor(client: MongoClientLike, options: MongoAdapterOptions = {}) {
         this.c = new MongoCollections(client, options);
+    }
+
+    transport(): TransportInfo {
+        return this.c.transport;
     }
 
     async getCurrentSequence(aggregateId: string, aggregateType: string): Promise<number> {

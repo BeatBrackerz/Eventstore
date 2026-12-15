@@ -44,7 +44,8 @@
   "files": [
     "dist",
     "sql",
-    "docs"
+    "docs",
+    "sbom"
   ],
   "sideEffects": false,
   "engines": {
@@ -61,7 +62,8 @@
     "test:integration": "vitest run test/integration",
     "bench": "node bench/run.ts",
     "release": "semantic-release",
-    "test:databases": "vitest run test/integration/databases.test.ts"
+    "test:databases": "vitest run test/integration/databases.test.ts test/integration/roles.test.ts",
+    "lint": "oxlint --deny-warnings src test bench"
   },
   "peerDependencies": {
     "@supabase/supabase-js": "^2.91.0"
@@ -74,10 +76,12 @@
   "devDependencies": {
     "@aws-sdk/client-dynamodb": "^3.1190.0",
     "@aws-sdk/lib-dynamodb": "^3.1190.0",
+    "@cyclonedx/cyclonedx-npm": "^7.0.1",
     "@elastic/elasticsearch": "^9.6.1",
     "@google-cloud/firestore": "^9.4.1",
     "@semantic-release/changelog": "^8.0.0",
     "@semantic-release/commit-analyzer": "^14.0.0",
+    "@semantic-release/exec": "^8.0.0",
     "@semantic-release/git": "^12.0.0",
     "@semantic-release/github": "^13.0.0",
     "@semantic-release/npm": "^14.0.0",
@@ -91,6 +95,7 @@
     "mssql": "^12.8.4",
     "mysql2": "^3.26.7",
     "nano": "^11.0.8",
+    "oxlint": "^1.98.0",
     "pg": "^8.23.1",
     "rimraf": "^6.1.5",
     "semantic-release": "^26.0.2",
@@ -126,6 +131,12 @@
         }
       ],
       [
+        "@semantic-release/exec",
+        {
+          "prepareCmd": "npx --no-install cyclonedx-npm --omit dev --output-format JSON --output-file sbom/sbom.cdx.json && npm pack --pack-destination release-artifacts"
+        }
+      ],
+      [
         "@semantic-release/git",
         {
           "assets": [
@@ -135,7 +146,21 @@
           "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
         }
       ],
-      "@semantic-release/github"
+      [
+        "@semantic-release/github",
+        {
+          "assets": [
+            {
+              "path": "sbom/sbom.cdx.json",
+              "label": "SBOM (CycloneDX)"
+            },
+            {
+              "path": "release-artifacts/*.tgz",
+              "label": "Package tarball (attested)"
+            }
+          ]
+        }
+      ]
     ]
   }
 }

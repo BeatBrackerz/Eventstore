@@ -1,5 +1,5 @@
-import type {ISequenceRepository} from "../../ports/index.js";
-import type {RedisCommandClientLike, RedisEventStoreOptions} from "./RedisClient.js";
+import type {ISequenceRepository, TransportInfo} from "../../ports/index.js";
+import {type RedisCommandClientLike, type RedisEventStoreOptions, redisTransport} from "./RedisClient.js";
 
 /**
  * Sequence numbers of the Redis adapters (hash <prefix>streams)
@@ -9,6 +9,10 @@ export class RedisSequenceRepository implements ISequenceRepository {
 
     constructor(private readonly redis: RedisCommandClientLike, options: RedisEventStoreOptions = {}) {
         this.prefix = options.keyPrefix ?? '{es}:';
+    }
+
+    transport(): TransportInfo {
+        return redisTransport(this.redis);
     }
 
     async getCurrentSequence(aggregateId: string, aggregateType: string): Promise<number> {

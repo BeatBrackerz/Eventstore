@@ -1,4 +1,4 @@
-import type {ISequenceRepository} from "../../ports/index.js";
+import type {ISequenceRepository, TransportInfo} from "../../ports/index.js";
 import {lockClause, type SqlExecutor} from "./SqlClient.js";
 
 /**
@@ -12,6 +12,10 @@ export class SqlSequenceRepository implements ISequenceRepository {
         const rows = await this.db.query<{ last_sequence: unknown }>(
             'SELECT last_sequence FROM es_streams WHERE aggregate_type = ? AND aggregate_id = ?', [aggregateType, aggregateId]);
         return rows[0] ? Number(rows[0].last_sequence) : 0;
+    }
+
+    transport(): TransportInfo {
+        return this.db.transport ?? { encrypted: 'unknown', description: `SQL (${this.db.dialect})` };
     }
 
     /** Reserve `count` numbers (under the log lock, like appends) and return the first */

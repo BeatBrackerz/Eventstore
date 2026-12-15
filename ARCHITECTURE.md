@@ -9,7 +9,7 @@ flowchart LR
         direction LR
         in["ports/inbound<br/>IEventStore · IProjections<br/>IReadModels · ICompliance"]
         app["app<br/>EventStore · ProjectionEngine · ReadModels<br/>AggregateCache · compliance/*"]
-        out["ports/outbound<br/>IEventRepository · ISnapshotRepository<br/>ISequenceRepository · IEventPublisher<br/>ICacheService · IReadModelStore<br/>IKeyProvider · IKeyStore · IAuditSink"]
+        out["ports/outbound<br/>IEventRepository · ISnapshotRepository<br/>ISequenceRepository · IEventPublisher<br/>ICacheService · IReadModelStore<br/>IKeyProvider · IKeyStore · IAuditSink<br/>ILogger · ITransportAware"]
         domain["domain<br/>events · snapshots · read models<br/>positions · errors"]
         in --> app --> out
         app --> domain
@@ -37,7 +37,9 @@ Further rules:
 - **No runtime dependencies on packages.** Drivers and SDKs (`pg`, `mongodb`, `ioredis`, `@supabase/supabase-js`, AWS/Azure/Google SDKs, …) are imported as types only. Adapters receive clients through structural `*Like` interfaces, so users install only the driver they use.
 - **The application core is runtime-neutral.** It uses no `node:*` modules: the compliance cryptography runs on the Web Crypto API (`globalThis.crypto`) and a portable SHA-256, so the core runs on Node.js, Deno, Bun and edge runtimes.
 - **Optional port methods are capabilities.** Outbound ports mark fast paths and extras as optional (`appendEvents`, `loadStream`, `readAll`, `ICacheService.stats`, …). The application checks for them instead of checking adapter classes: there is no `instanceof <Adapter>` in the core.
-- **Cross-cutting concerns are decorators of ports.** The compliance mode wraps outbound ports (`EncryptedEventRepository`, `EncryptedSnapshotRepository`, `EncryptingCacheService`) and the audit trail is itself a port (`IAuditSink`, with `HashChainedAuditSink` as a decorating adapter).
+- **Cross-cutting concerns are decorators of ports.** The compliance mode wraps outbound ports (`EncryptedEventRepository`, `EncryptedSnapshotRepository`, `EncryptingCacheService`) and the audit trail is itself a port (`IAuditSink`); `HashChainedAuditSink` is an application-layer decorator of that port, so the hash chain works with every audit adapter.
+- **Capabilities are optional port members, not type checks.** Adapters report what they can do: `transport()` (`ITransportAware`, checked by the C5 mode), `query()` / `lastHash()` on audit sinks, `enabled` / `stats()` on caches.
+- **Logging is a port.** Adapters and the application report handled errors to `ILogger` (`EventStoreConfig.logger`), never to `console` directly; the C5 mode redacts the messages.
 
 ## Conventions
 

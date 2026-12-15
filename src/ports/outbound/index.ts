@@ -8,3 +8,5 @@ export * from './IReadModelStore.js';
 export * from './IKeyProvider.js';
 export * from './IKeyStore.js';
 export * from './IAuditSink.js';
+export * from './ITransportAware.js';
+export * from './ILogger.js';

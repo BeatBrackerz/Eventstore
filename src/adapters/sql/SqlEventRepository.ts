@@ -1,5 +1,19 @@
-import {type CreateEventInput, type EventRecord, EventStoreError, type QueryEventsOptions, type SnapshotRecord} from "../../domain/index.js";
-import type {AggregateStatsData, IEventRepository, LoadedStream, ReadAllQuery, ReadAllResult, StreamQuery} from "../../ports/index.js";
+import {
+    type CreateEventInput,
+    type EventRecord,
+    EventStoreError,
+    type QueryEventsOptions,
+    type SnapshotRecord,
+} from "../../domain/index.js";
+import type {
+    AggregateStatsData,
+    IEventRepository,
+    LoadedStream,
+    ReadAllQuery,
+    ReadAllResult,
+    StreamQuery,
+    TransportInfo,
+} from "../../ports/index.js";
 import {buildAppend, isoTimestamp, logPosition, newEventRecord, parseJson} from "../shared/records.js";
 import {limitClause, lockClause, type SqlExecutor} from "./SqlClient.js";
 
@@ -20,6 +34,10 @@ export class SqlEventRepository implements IEventRepository {
 
     async saveEvent(event: CreateEventInput, sequenceNumber: number): Promise<EventRecord> {
         return (await this.saveEvents([{ event, sequenceNumber }]))[0];
+    }
+
+    transport(): TransportInfo {
+        return this.db.transport ?? { encrypted: 'unknown', description: `SQL (${this.db.dialect})` };
     }
 
     async saveEvents(events: Array<{ event: CreateEventInput; sequenceNumber: number }>): Promise<EventRecord[]> {
