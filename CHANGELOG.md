@@ -1,3 +1,9 @@
+# [1.5.0](https://github.com/beatbrackerz/eventstore/compare/v1.4.0...v1.5.0) (2026-12-15)
+
+### Features
+
+* BSI C5 compliance mode with envelope encryption, crypto-shredding and audit trail ([0989a07](https://github.com/beatbrackerz/eventstore/commit/0989a07549a481f1bb237fc8451ff6e17f5bdf0d))
+
 # [1.4.0](https://github.com/beatbrackerz/eventstore/compare/v1.3.1...v1.4.0) (2026-12-15)
 
 ### Bug Fixes
