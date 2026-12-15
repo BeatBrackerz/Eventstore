@@ -959,12 +959,7 @@ export function createEventStore(config: EventStoreBuilderConfig): EventStore {
     const sequenceRepository = new SupabaseSequenceRepository(config.supabase);
     const snapshotRepository = new SupabaseSnapshotRepository(config.supabase, adapterOptions);
 
-    const redis = config.redis ?? config.cache?.redis;
-    const cacheService = config.cache?.enabled === false
-        ? new NoOpCacheService()
-        : redis
-            ? new RedisCacheService(redis, config.cache)
-            : new MemoryCacheService(config.cache?.memory);
+    const cacheService = createCacheService(config);
 
     const eventPublisher = config.enablePublisher
         ? new SupabaseEventPublisher(config.supabase)
@@ -981,6 +976,18 @@ export function createEventStore(config: EventStoreBuilderConfig): EventStore {
         projections: config.projections,
         projectionOptions: config.projectionOptions,
     });
+}
+
+/**
+ * Cache of aggregate reads: none if disabled, Redis if a client is given, otherwise in memory
+ */
+export function createCacheService(config: { redis?: RedisClientLike; cache?: CacheConfig }): ICacheService {
+    const redis = config.redis ?? config.cache?.redis;
+    return config.cache?.enabled === false
+        ? new NoOpCacheService()
+        : redis
+            ? new RedisCacheService(redis, config.cache)
+            : new MemoryCacheService(config.cache?.memory);
 }
 
 // Default export

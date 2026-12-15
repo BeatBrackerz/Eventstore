@@ -1,6 +1,6 @@
 # Event Store
 
-Event Sourcing and CQRS for Supabase, written in TypeScript. Events are the source of truth; **projections** turn them into **read models** – ordinary Supabase tables or, optionally, Elasticsearch indices – that queries read directly instead of replaying events. Built on Ports & Adapters, with an in-memory cache out of the box and Redis as an option.
+Event Sourcing and CQRS for Supabase – and PostgreSQL, MySQL, SQLite, SQL Server, MongoDB, DynamoDB, Firestore, Redis and CouchDB – written in TypeScript. Events are the source of truth; **projections** turn them into **read models** – ordinary Supabase tables or, optionally, Elasticsearch indices – that queries read directly instead of replaying events. Built on Ports & Adapters, with an in-memory cache out of the box and Redis as an option.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue.svg)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -41,6 +41,7 @@ flowchart LR
 - [Write side: events, aggregates, snapshots](#write-side-events-aggregates-snapshots)
 - [Read side: projections and read models (CQRS)](#read-side-projections-and-read-models-cqrs)
 - [Elasticsearch (optional)](#elasticsearch-optional)
+- [Other databases](#other-databases) – PostgreSQL, MySQL, SQLite, SQL Server, MongoDB, DynamoDB, Firestore, Redis, CouchDB
 - [Supabase database: setup and optimizations](#supabase-database-setup-and-optimizations) – incl. [monthly partitions](#monthly-partitions-optional) and [audit logging](#immutable-events-and-audit-logging-optional)
 - [Caching & consistency of aggregate reads](#caching--consistency-of-aggregate-reads)
 - [Performance](#performance)
@@ -81,7 +82,7 @@ flowchart LR
 npm install @beatbrackerz/eventstore @supabase/supabase-js
 ```
 
-`@supabase/supabase-js` (≥ 2.91) is a peer dependency. Optional: `ioredis` for a cache shared between instances, `@elastic/elasticsearch` (8 or newer) for Elasticsearch read models. Requires Node.js 22 or newer.
+`@supabase/supabase-js` (≥ 2.91) is an optional peer dependency, needed for Supabase only. Other databases need just their driver, see [Other databases](#other-databases). Optional: `ioredis` for a cache shared between instances, `@elastic/elasticsearch` (8 or newer) for Elasticsearch read models. Requires Node.js 22 or newer.
 
 ## Quick Start
 
@@ -525,6 +526,122 @@ How it works:
 - Queries use `from`/`size`: Elasticsearch caps `offset + limit` at `index.max_result_window` (10,000).
 
 The official client satisfies the store's minimal client interface structurally (`ElasticsearchClientLike`); install `@elastic/elasticsearch` only if you use it.
+
+## Other databases
+
+Besides Supabase, the event store runs on these databases. Every backend implements the same ports (`IEventRepository`, `ISequenceRepository`, `ISnapshotRepository`, optionally `IReadModelStore`), so the `EventStore`, caching and projections work unchanged. Drivers are not dependencies of this package: the adapters accept any client with the methods they use (`*Like` interfaces), so install only the driver you need.
+
+| Database | Driver | Factory | Projections (`readAll`) | Read models in the same database |
+|---|---|---|---|---|
+| PostgreSQL | `pg` | `createSqlEventStore({ executor: pgExecutor(pool) })` | ✓ | ✓ `SqlReadModelStore` |
+| MySQL / MariaDB | `mysql2` | `createSqlEventStore({ executor: mysqlExecutor(pool) })` | ✓ | ✓ `SqlReadModelStore` |
+| SQLite | `node:sqlite` (built in) or `better-sqlite3` | `createSqlEventStore({ executor: sqliteExecutor(db) })` | ✓ | ✓ `SqlReadModelStore` |
+| SQL Server | `mssql` | `createSqlEventStore({ executor: mssqlExecutor(pool) })` | ✓ | ✓ `SqlReadModelStore` |
+| MongoDB (replica set) | `mongodb` | `createMongoEventStore({ client })` | ✓ | ✓ `MongoReadModelStore` |
+| DynamoDB | `@aws-sdk/lib-dynamodb` | `createDynamoDbEventStore({ client, tableName })` | ✓ | – pass a `readModelStore` |
+| Firestore | `@google-cloud/firestore` / `firebase-admin` | `createFirestoreEventStore({ db })` | ✓ | – pass a `readModelStore` |
+| Redis (Streams) | `ioredis` | `createRedisEventStore({ client })` | ✓ | – pass a `readModelStore` |
+| CouchDB | `nano` | `createCouchDbEventStore({ db })` | – (no global commit order) | – |
+
+Read models can live in any store: e.g. events in DynamoDB and read models in PostgreSQL (`SqlReadModelStore`), MongoDB or Elasticsearch. All factories accept `redis`, `cache`, `projections`, `readModelStore` and `projectionOptions` like `createEventStore`.
+
+### SQL databases
+
+```typescript
+import pg from 'pg';
+import {createSqlEventStore, ensureSqlSchema, pgExecutor} from '@beatbrackerz/eventstore';
+
+const executor = pgExecutor(new pg.Pool({ connectionString: process.env.DATABASE_URL }));
+await ensureSqlSchema(executor); // once, at deployment: creates es_events, es_streams, es_log, es_snapshots, es_projections
+
+const eventStore = createSqlEventStore({ executor, projections: [orderSummaries] });
+```
+
+```typescript
+// MySQL / MariaDB
+import mysql from 'mysql2/promise';
+const executor = mysqlExecutor(mysql.createPool(process.env.MYSQL_URL!));
+
+// SQLite (Node.js ≥ 22.13)
+import {DatabaseSync} from 'node:sqlite';
+const executor = sqliteExecutor(new DatabaseSync('events.db'));
+
+// SQL Server
+import mssql from 'mssql';
+const executor = mssqlExecutor(await new mssql.ConnectionPool(process.env.MSSQL_URL!).connect());
+```
+
+- `sqlSchema(dialect)` returns the DDL if you prefer migrations; read model tables are yours to create (primary key or unique index on the collection's key).
+- Every append locks the single row of `es_log`, so appends commit one after another and global positions follow commit order – `readAll` and projections never skip an event. That limits a database to one append transaction at a time. On PostgreSQL with high write rates use the Supabase schema (`sql/eventstore.sql`), which orders by transaction id instead.
+- `SqlReadModelStore` writes each batch with its checkpoint in one transaction. `search` matches every word with `LIKE` against `collection.search.fields`. Table and column names must be plain identifiers (`[A-Za-z_][A-Za-z0-9_]*`); anything else is rejected, so names from requests cannot inject SQL.
+- SQLite: one connection, the executor serializes its statements and transactions.
+- Any other driver (Knex, Drizzle, …): implement `SqlExecutor` (`query` with `?` placeholders and `transaction`).
+
+### MongoDB
+
+```typescript
+import {MongoClient} from 'mongodb';
+import {createMongoEventStore, ensureMongoIndexes} from '@beatbrackerz/eventstore';
+
+const client = await new MongoClient(process.env.MONGO_URL!).connect();
+await ensureMongoIndexes(client, { database: 'shop' });
+const eventStore = createMongoEventStore({ client, database: 'shop', projections: [orderSummaries] });
+```
+
+Appends and projection commits use multi-document transactions: a replica set or sharded cluster is required (Atlas always is one). Concurrent appends conflict on the log's head document and are retried by the driver, so positions follow commit order. `MongoReadModelStore` creates a unique index on each collection's key; field and collection names must be plain names (no `$`, no dots).
+
+### DynamoDB
+
+```typescript
+import {DynamoDBClient, CreateTableCommand} from '@aws-sdk/client-dynamodb';
+import {DynamoDBDocument} from '@aws-sdk/lib-dynamodb';
+import {createDynamoDbEventStore, dynamoDbTableDefinition, SqlReadModelStore} from '@beatbrackerz/eventstore';
+
+const client = new DynamoDBClient({});
+await client.send(new CreateTableCommand(dynamoDbTableDefinition('events'))); // once
+const eventStore = createDynamoDbEventStore({ client: DynamoDBDocument.from(client), tableName: 'events', readModelStore });
+```
+
+One table (`pk`/`sk`). An append is one transaction that moves the log head by a condition: concurrent appends are retried, positions follow commit order. Each event is written to its stream and to the log, so an append holds at most 49 events. Queries across aggregates (`queryEvents` without `aggregate_id`, `getEventsByType`) read the whole log – keep them for small stores or use a read model.
+
+### Firestore
+
+```typescript
+import {Firestore} from '@google-cloud/firestore';
+import {createFirestoreEventStore, firestoreIndexes} from '@beatbrackerz/eventstore';
+
+const eventStore = createFirestoreEventStore({ db: new Firestore(), readModelStore });
+// Deploy the composite indexes once: firestoreIndexes() is the content of firestore.indexes.json
+```
+
+Appends are transactions on the log's head document (at most 498 events each). Event documents are keyed by aggregate and sequence number, so a number can never be used twice.
+
+### Redis (Streams)
+
+```typescript
+import {Redis} from 'ioredis';
+import {createRedisEventStore} from '@beatbrackerz/eventstore';
+
+const client = new Redis(process.env.REDIS_URL!);
+const eventStore = createRedisEventStore({ client, readModelStore });
+```
+
+An append is one Lua script (atomic); events are stored in a stream per aggregate and in a global log stream. All keys share the hash tag `{es}`, so the store works on Redis Cluster (in one slot). Make Redis durable (AOF) if it is your system of record.
+
+### CouchDB
+
+```typescript
+import nano from 'nano';
+import {createCouchDbEventStore} from '@beatbrackerz/eventstore';
+
+const eventStore = createCouchDbEventStore({ db: nano(process.env.COUCHDB_URL!).use('events') });
+```
+
+CouchDB has no transactions. Each append writes one document per aggregate; its id is derived from the aggregate and its first sequence number, so concurrent appends to an aggregate conflict and are retried – an append is atomic per aggregate (one to several aggregates can partly succeed). There is no global commit order, so `readAll` and projections are not available.
+
+### Tests against your database
+
+`npm run test:databases` runs the same contract (appends, concurrency, snapshots, `readAll`, projections) against every database configured in the environment – see `test/integration/databases.test.ts` for the variables. CI runs it against MySQL 8.4, SQL Server 2022, PostgreSQL 17, MongoDB 8, CouchDB 3, DynamoDB Local, the Firestore emulator and Redis 7.
 
 ## Supabase database: setup and optimizations
 

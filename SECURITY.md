@@ -16,6 +16,7 @@ You will get an answer within a few working days.
 - New installations enable row level security on all event store tables; existing installations get a warning when the anon key can reach them.
 - Projection functions (`es_read_all`, `es_project`, `es_reset_projection`) are only callable by `service_role` and refuse event tables and their partitions.
 - Read model filters fail closed: unknown operators or malformed values throw instead of being ignored.
+- The SQL and MongoDB adapters bind every value as a parameter and accept only plain identifiers for table, column, collection and field names, so names from requests cannot inject SQL or `$` operators.
 - CI installs dependencies with `--ignore-scripts`; the release job never runs dependency install scripts with its publish token.
 
 ## Known, accepted advisories (development only)

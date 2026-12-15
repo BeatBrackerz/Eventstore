@@ -11,3 +11,7 @@ yarn-error.log*
 
 .vscode/*
 .idea/*
+
+# Local database files of tests
+dump.rdb
+*.db
