@@ -1,7 +1,7 @@
 import type {CreateSnapshotInput, SnapshotRecord} from "../../domain/index.js";
-import type {ISnapshotRepository} from "../../ports/index.js";
+import type {ISnapshotRepository, TransportInfo} from "../../ports/index.js";
 import {newSnapshotRecord} from "../shared/records.js";
-import type {RedisCommandClientLike, RedisEventStoreOptions} from "./RedisClient.js";
+import {type RedisCommandClientLike, type RedisEventStoreOptions, redisTransport} from "./RedisClient.js";
 
 /**
  * Snapshots of the Redis adapters: a sorted set per aggregate, scored by sequence number
@@ -11,6 +11,10 @@ export class RedisSnapshotRepository implements ISnapshotRepository {
 
     constructor(private readonly redis: RedisCommandClientLike, options: RedisEventStoreOptions = {}) {
         this.prefix = options.keyPrefix ?? '{es}:';
+    }
+
+    transport(): TransportInfo {
+        return redisTransport(this.redis);
     }
 
     async saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord> {

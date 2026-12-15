@@ -21,3 +21,8 @@ export function refs(records: Array<{ aggregate_type: string; aggregate_id: stri
 export function distinct(values: string[]): string[] {
     return [...new Set(values)];
 }
+
+/** Whether a host is this machine: connections that never cross a network */
+export function isLocalHost(host: string | undefined): boolean {
+    return host !== undefined && (/^(localhost|127(\.\d+){3}|::1|\[::1\])$/i.test(host) || host.startsWith('/'));
+}

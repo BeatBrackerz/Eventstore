@@ -23,11 +23,12 @@ import type {
 } from "../ports/index.js";
 import {handles, messageOf, type ProjectionState, reached, settlesWithin, sleep} from "./projectionSupport.js";
 import {BatchContext} from "./BatchContext.js";
+import {consoleLogger, type Logging, logError} from "./logging.js";
 
 export interface ProjectionOptions {
     batchSize?: number; // Events per batch; each batch is stored in one commit (default: 500)
     waitTimeoutMs?: number; // How long inline projections and `consistentWith` reads wait (default: 5000)
-    /** Errors of inline and background processing (default: console.error). Called once per new error. */
+    /** Errors of inline and background processing (default: the event store's logger). Called once per new error. */
     onError?: (error: ProjectionError) => void;
 }
 
@@ -71,11 +72,12 @@ export class ProjectionEngine implements IProjections {
         private readonly defaultStore?: IReadModelStore,
         definitions: readonly ProjectionDefinition[] = [],
         options: ProjectionOptions = {},
-        private readonly publisher?: IEventPublisher
+        private readonly publisher?: IEventPublisher,
+        private readonly logging: Logging = { logger: consoleLogger, redact: false }
     ) {
         this.batchSize = options.batchSize ?? 500;
         this.waitTimeoutMs = options.waitTimeoutMs ?? 5000;
-        this.onError = options.onError ?? (error => console.error(error));
+        this.onError = options.onError ?? (error => logError(this.logging, `projection ${error.projection} failed`, error.cause ?? error, error.event ? { eventId: error.event.id, eventType: error.event.type } : {}));
 
         for (const definition of definitions) this.register(definition);
     }

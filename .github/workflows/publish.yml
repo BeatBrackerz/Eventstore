@@ -14,12 +14,16 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Release gate (C5 DEV-10): the environment's required reviewers approve every release
+    environment: release
 
     permissions:
       contents: write
       packages: write
       issues: write
       pull-requests: write
+      id-token: write # build provenance (Sigstore)
+      attestations: write
 
     steps:
       - name: Checkout
@@ -48,8 +52,18 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Publishes the package and a GitHub release with the SBOM (CycloneDX) and the package tarball
       - name: Semantic Release
         run: npx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build provenance of the released tarball and SBOM (C5 DEV-08, DEV-14): gh attestation verify
+      - name: Attest build provenance
+        if: hashFiles('release-artifacts/*.tgz') != ''
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            release-artifacts/*.tgz
+            sbom/sbom.cdx.json

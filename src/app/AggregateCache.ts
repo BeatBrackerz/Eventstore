@@ -1,5 +1,6 @@
 import type {ICacheService, AggregateStatsData} from "../ports/index.js";
 import type {EventRecord, SnapshotRecord} from "../domain/index.js";
+import {consoleLogger, type Logging, logError} from "./logging.js";
 
 /**
  * How the application caches aggregate reads (part of `CacheConfig`)
@@ -72,7 +73,7 @@ export class AggregateCache {
     private readonly generations = new Map<string, number>();
     private epoch = 0;
 
-    constructor(private readonly service: ICacheService, config: AggregateCacheConfig = {}) {
+    constructor(private readonly service: ICacheService, config: AggregateCacheConfig = {}, private readonly logging: Logging = { logger: consoleLogger, redact: false }) {
         const legacy = service as LegacyCacheService;
         this.enabled = config.enabled !== false && service.enabled !== false;
         this.local = service.scope === 'local';
@@ -298,7 +299,7 @@ export class AggregateCache {
         try {
             return await this.service.get<T>(key);
         } catch (err) {
-            console.error('Cache read error:', err);
+            logError(this.logging, 'cache read failed', err);
             return null;
         }
     }
@@ -308,7 +309,7 @@ export class AggregateCache {
         try {
             await this.service.set(key, value, ttl);
         } catch (err) {
-            console.error('Cache write error:', err);
+            logError(this.logging, 'cache write failed', err);
         }
     }
 
@@ -321,7 +322,7 @@ export class AggregateCache {
                 await Promise.all(keys.map(key => this.service.delete(key)));
             }
         } catch (err) {
-            console.error('Cache delete error:', err);
+            logError(this.logging, 'cache delete failed', err);
         }
     }
 }

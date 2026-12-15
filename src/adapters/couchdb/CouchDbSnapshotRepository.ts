@@ -1,13 +1,17 @@
 import {type CreateSnapshotInput, EventStoreError, type SnapshotRecord} from "../../domain/index.js";
-import type {ISnapshotRepository} from "../../ports/index.js";
+import type {ISnapshotRepository, TransportInfo} from "../../ports/index.js";
 import {newSnapshotRecord, pad, snapshotsNewestFirst} from "../shared/records.js";
-import {type CouchDbLike, snapshotPrefix} from "./CouchDbClient.js";
+import {type CouchDbLike, snapshotPrefix, couchDbTransport} from "./CouchDbClient.js";
 
 /**
  * Snapshots of the CouchDB adapters: one document per snapshot, keyed by aggregate and sequence number
  */
 export class CouchDbSnapshotRepository implements ISnapshotRepository {
     constructor(private readonly db: CouchDbLike) {}
+
+    transport(): TransportInfo {
+        return couchDbTransport(this.db);
+    }
 
     async saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord> {
         return (await this.saveSnapshots([snapshot]))[0];

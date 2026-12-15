@@ -1,5 +1,6 @@
-import type {ICacheService} from "../../ports/index.js";
-import type {RedisCacheOptions, RedisClientLike} from "./RedisClient.js";
+import type {ICacheService, ILogger, TransportInfo} from "../../ports/index.js";
+import {type RedisCacheOptions, type RedisClientLike, redisTransport} from "./RedisClient.js";
+import {consoleLogger, errorContext} from "../shared/logging.js";
 
 const SCAN_BATCH = 500;
 
@@ -20,11 +21,15 @@ export class RedisCacheService<TClient extends RedisClientLike = RedisClientLike
         aggregateEvents: number;
     };
     private readonly keyPrefix: string;
+    private readonly logger: ILogger;
+    private readonly redact: boolean;
 
     constructor(
         private readonly redis: TClient,
         config: RedisCacheOptions = {}
     ) {
+        this.logger = config.logger ?? consoleLogger;
+        this.redact = config.redact ?? false;
         this.ttl = {
             events: config.ttl?.events ?? 3600,
             snapshots: config.ttl?.snapshots ?? 7200,
@@ -34,12 +39,16 @@ export class RedisCacheService<TClient extends RedisClientLike = RedisClientLike
         this.keyPrefix = config.keyPrefix ?? 'es:';
     }
 
+    transport(): TransportInfo {
+        return redisTransport(this.redis);
+    }
+
     async get<T>(key: string): Promise<T | null> {
         try {
             const data = await this.redis.get(key);
             return data ? JSON.parse(data) : null;
         } catch (err) {
-            console.error('Cache read error:', err);
+            this.logger.error('cache read failed', errorContext(err, this.redact));
             return null;
         }
     }
@@ -50,7 +59,7 @@ export class RedisCacheService<TClient extends RedisClientLike = RedisClientLike
         try {
             await this.redis.set(key, JSON.stringify(value), 'EX', Math.ceil(ttl));
         } catch (err) {
-            console.error('Cache write error:', err);
+            this.logger.error('cache write failed', errorContext(err, this.redact));
         }
     }
 
@@ -58,7 +67,7 @@ export class RedisCacheService<TClient extends RedisClientLike = RedisClientLike
         try {
             await this.redis.unlink(key);
         } catch (err) {
-            console.error('Cache delete error:', err);
+            this.logger.error('cache delete failed', errorContext(err, this.redact));
         }
     }
 
@@ -69,7 +78,7 @@ export class RedisCacheService<TClient extends RedisClientLike = RedisClientLike
             // One command per key: keys of an aggregate may live in different cluster slots
             await Promise.all(keys.map(key => this.redis.unlink(key)));
         } catch (err) {
-            console.error('Cache delete error:', err);
+            this.logger.error('cache delete failed', errorContext(err, this.redact));
         }
     }
 
@@ -86,7 +95,7 @@ export class RedisCacheService<TClient extends RedisClientLike = RedisClientLike
                 }
             }));
         } catch (err) {
-            console.error('Cache pattern delete error:', err);
+            this.logger.error('cache pattern delete failed', errorContext(err, this.redact));
         }
     }
 

@@ -1,3 +1,4 @@
+import {randomBytes} from "node:crypto";
 import {
     filterConditions,
     comparePositions,
@@ -66,7 +67,8 @@ export class ElasticsearchReadModelStore implements IReadModelStore {
                 refresh: this.refresh,
             });
             const failed = response.items.map(item => Object.values(item)[0]).find(result => result?.error);
-            if (failed) throw new EventStoreError(`Elasticsearch rejected a read model change: ${JSON.stringify(failed.error)}`, failed.error);
+            // Only the error type: Elasticsearch's reason can quote field values (OPS-11); the full error is the cause
+            if (failed) throw new EventStoreError(`Elasticsearch rejected a read model change: ${errorType(failed.error)}`, failed.error);
         }
 
         return this.writeCheckpoint(commit.projection, { version: commit.version, position: commit.next }, generation, stored);
@@ -79,7 +81,7 @@ export class ElasticsearchReadModelStore implements IReadModelStore {
             if (stored?.checkpoint.version === version && !force) return true;
 
             // Unique per attempt, so concurrent resets never touch each other's indices
-            const generation = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+            const generation = `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
             const indices = collections.map(collection => this.physicalIndex(collection.name, generation));
             for (const [i, collection] of collections.entries()) {
                 await this.client.indices.create({ index: indices[i], mappings: mappingsOf(collection), settings: collection.elasticsearch?.settings });
@@ -249,4 +251,9 @@ export class ElasticsearchReadModelStore implements IReadModelStore {
     private physicalIndex(collection: string, generation: string): string {
         return `${this.aliasName(collection)}-${generation}`;
     }
+}
+
+function errorType(error: unknown): string {
+    const e = error as { type?: string; caused_by?: { type?: string } } | undefined;
+    return [e?.type, e?.caused_by?.type].filter(Boolean).join(' / ') || 'unknown error';
 }

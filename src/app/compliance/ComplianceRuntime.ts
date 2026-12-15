@@ -17,13 +17,15 @@ import type {
     IKeyProvider,
     IKeyStore,
     ISnapshotRepository,
+    ITransportAware,
 } from "../../ports/index.js";
 import {fromUtf8, open, seal, sha256Hex, utf8} from "./crypto.js";
+import {consoleLogger, type Logging, logError} from "../logging.js";
 import {type Envelope, isEnvelope, KeyManager, requireConfig} from "./KeyManager.js";
 import {EncryptedEventRepository} from "./EncryptedEventRepository.js";
 import {EncryptedSnapshotRepository} from "./EncryptedSnapshotRepository.js";
 import {EncryptingCacheService} from "./EncryptingCacheService.js";
-import {eventAad, ref, snapshotAad} from "./support.js";
+import {eventAad, isLocalHost, ref, snapshotAad} from "./support.js";
 
 /**
  * Compliance settings (`compliance` of the EventStore configuration and all factories).
@@ -60,6 +62,11 @@ export interface ComplianceConfig {
      * aggregate reads need a tenant; reads of the log without one (projection workers) see all tenants.
      */
     tenant?: () => string | undefined;
+    /**
+     * Allow unencrypted connections to other hosts (development only; audited as `config.warning`).
+     * By default the C5 mode refuses to start when an adapter reports plaintext or unverified TLS (CRY-04, COS-08).
+     */
+    allowInsecureTransport?: boolean;
     /** Allow LocalKeyProvider (key encryption key in process memory) – development and tests only; audited as `config.warning` */
     allowLocalKeys?: boolean;
 }
@@ -87,7 +94,7 @@ export class ComplianceRuntime {
     /** Configuration warnings, written to the audit trail before its first entry */
     private readonly warnings: string[] = [];
 
-    constructor(readonly config: ComplianceConfig) {
+    constructor(readonly config: ComplianceConfig, private readonly logging: Logging = { logger: consoleLogger, redact: true }) {
         if (config.mode !== 'c5') throw new EventStoreError(`Unknown compliance mode: ${String(config.mode)}`);
         requireConfig(config.keyProvider, 'keyProvider');
         requireConfig(config.keyStore, 'keyStore');
@@ -118,10 +125,27 @@ export class ComplianceRuntime {
                 ? adapters.cacheService : new EncryptingCacheService(adapters.cacheService, this),
             eventPublisher: adapters.eventPublisher && {
                 subscribe: (callback, filter) => adapters.eventPublisher!.subscribe(event => {
-                    this.decryptEvent(event, 'log').then(callback, err => console.error('eventstore: dropped a realtime event that failed decryption', (err as Error).message));
+                    this.decryptEvent(event, 'log').then(callback, err => logError(this.logging, 'dropped a realtime event that failed decryption', err, { eventId: event.id }));
                 }, filter),
             },
         };
+    }
+
+    /**
+     * Refuse unencrypted connections to other hosts (adapters reporting `transport().encrypted === false`);
+     * connections to this machine (localhost, sockets) are fine
+     */
+    checkTransport(parts: ReadonlyArray<ITransportAware | undefined>): void {
+        const insecure = parts.flatMap(part => {
+            const info = part?.transport?.();
+            return info && info.encrypted === false && !isLocalHost(info.host) ? [`${info.description} at ${info.host ?? 'unknown host'}`] : [];
+        });
+        if (insecure.length === 0) return;
+        const list = [...new Set(insecure)].join(', ');
+        if (!this.config.allowInsecureTransport) {
+            throw new EventStoreError(`C5 mode refuses unencrypted connections (CRY-04): ${list}. Enable TLS with certificate verification, or set compliance.allowInsecureTransport for development.`);
+        }
+        this.warnings.push(`Unencrypted connections allowed (allowInsecureTransport): ${list}`);
     }
 
     scope(source: KeyScopeSource): string {

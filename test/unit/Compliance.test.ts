@@ -386,3 +386,44 @@ describe('tenant separation (T-004, OPS-30/31)', () => {
         await expect(store.getAggregateEvents('c1', 'customer')).rejects.toThrow(IntegrityError);
     });
 });
+
+describe('log redaction (T-014, OPS-10/11)', () => {
+    it('logs error names and codes only in the compliance mode, never quoted data', async () => {
+        const logged: string[] = [];
+        const logger = { warn: (m: string, c?: object) => { logged.push(`${m} ${JSON.stringify(c)}`); }, error: (m: string, c?: object) => { logged.push(`${m} ${JSON.stringify(c)}`); } };
+        const failingCache = Object.assign(new SharedCache(), {
+            get: async () => { throw Object.assign(new Error(`cache down while reading ${SECRET}`), { code: 'ECONNRESET' }); },
+        });
+        const { executor } = await setup();
+        const store = new EventStore({
+            eventRepository: new SqlEventRepository(executor), sequenceRepository: new SqlSequenceRepository(executor),
+            snapshotRepository: new SqlSnapshotRepository(executor), cacheService: failingCache as never, logger,
+            readModelStore: new MemoryReadModelStore(),
+            compliance: { mode: 'c5', allowLocalKeys: true, audit: new MemoryAuditSink(), keyStore: new SqlKeyStore(executor), keyProvider: new LocalKeyProvider({ keys: { k: LocalKeyProvider.generateKey() } }) },
+            projections: [{ name: 'p', mode: 'async', collections: ['c'], handlers: { Registered: e => { throw new Error(`cannot index ${e.payload.name}`); } } }],
+        });
+        await store.appendEvent(ev('Registered', 'c1', { name: SECRET }));
+        expect((await store.getAggregateEvents('c1', 'customer'))[0].payload).toEqual({ name: SECRET });
+        store.projections.start({ intervalMs: 10 });
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await store.projections.stop();
+
+        expect(logged.some(l => l.includes('cache read failed') && l.includes('ECONNRESET'))).toBe(true);
+        expect(logged.some(l => l.includes('projection p failed') && l.includes('"error":"Error"'))).toBe(true);
+        expect(logged.join('\n')).not.toContain('Erika');
+    });
+});
+
+describe('data key compromise (T-019, CRY-13)', () => {
+    it('starts a new data key at once; old records stay readable, new ones use the new key', async () => {
+        const { store, audit, raw } = await setup();
+        await store.appendEvent(ev('Registered', 'c1', { name: 'before' }));
+        const before = JSON.parse(raw('SELECT payload FROM es_events')[0].payload).kid;
+        const rotated = await store.compliance!.rotateDataKey({ aggregateType: 'customer', aggregateId: 'c1' }, 'suspected leak INC-42');
+        expect(rotated).not.toBe(before);
+        await store.appendEvent(ev('Renamed', 'c1', { name: 'after' }));
+        expect(raw('SELECT payload FROM es_events ORDER BY sequence_number').map(r => JSON.parse(r.payload).kid)).toEqual([before, rotated]);
+        expect((await store.getAggregateEvents('c1', 'customer')).map(e => e.payload.name)).toEqual(['before', 'after']);
+        expect(audit.entries.find(e => e.action === 'key.create' && e.detail?.includes('INC-42'))).toMatchObject({ keyId: rotated });
+    });
+});

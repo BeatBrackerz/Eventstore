@@ -1,14 +1,20 @@
-import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import {type MongoAdapterOptions, type MongoClientLike, MongoCollections} from "./MongoClient.js";
+import type {IKeyStore, StoredDataKey, TransportInfo} from "../../ports/index.js";
+import {type MongoAdapterOptions, type MongoClientLike, MongoCollections, mongoTransport} from "./MongoClient.js";
 
 /**
  * Wrapped data keys in the collection es_keys (index: see ensureMongoIndexes)
  */
 export class MongoKeyStore implements IKeyStore {
     private readonly keys;
+    private readonly client: MongoClientLike;
 
     constructor(client: MongoClientLike, options: MongoAdapterOptions = {}) {
+        this.client = client;
         this.keys = new MongoCollections(client, options).collection(`${options.collectionPrefix ?? 'es_'}keys`);
+    }
+
+    transport(): TransportInfo {
+        return mongoTransport(this.client);
     }
 
     async get(keyId: string): Promise<StoredDataKey | null> {

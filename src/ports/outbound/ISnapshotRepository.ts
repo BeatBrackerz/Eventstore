@@ -1,10 +1,11 @@
+import type {ITransportAware} from "./ITransportAware.js";
 import type {CreateSnapshotInput, SnapshotRecord} from "../../domain/index.js";
 
 /**
  * Port: Snapshot Repository
  * Defines contract for snapshot persistence
  */
-export interface ISnapshotRepository {
+export interface ISnapshotRepository extends ITransportAware {
     saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord>;
     findLatestSnapshot(aggregateId: string, aggregateType: string): Promise<SnapshotRecord | null>;
     findSnapshotAtSequence(aggregateId: string, aggregateType: string, sequenceNumber: number): Promise<SnapshotRecord | null>;

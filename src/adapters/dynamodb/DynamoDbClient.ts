@@ -69,7 +69,7 @@ export function casUpdate(table: string, key: object, attribute: string, expecte
 }
 
 export function toRecord<T>(item: Record<string, any>): T {
-    const { pk, sk, ...record } = item;
+    const { pk: _pk, sk: _sk, ...record } = item;
     return record as T;
 }
 

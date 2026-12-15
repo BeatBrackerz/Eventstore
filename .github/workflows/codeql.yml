@@ -1,0 +1,37 @@
+name: CodeQL
+
+# Static application security testing (C5 DEV-07, OPS-25, PSS-02): on every pull request, on main and weekly
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '27 3 * * 1'
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: CodeQL (TypeScript)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:javascript-typescript

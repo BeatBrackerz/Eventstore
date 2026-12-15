@@ -1,8 +1,9 @@
+import type {ITransportAware} from "./ITransportAware.js";
 /**
  * Port: Cache Service
  * Defines contract for caching
  */
-export interface ICacheService {
+export interface ICacheService extends ITransportAware {
     get<T>(key: string): Promise<T | null>;
     set<T>(key: string, value: T, ttl: number): Promise<void>;
     delete(key: string): Promise<void>;

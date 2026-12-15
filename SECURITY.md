@@ -4,11 +4,40 @@
 
 Only the latest minor release receives security fixes.
 
+| Component | Supported | End of support of the oldest supported version |
+|---|---|---|
+| `@beatbrackerz/eventstore` | latest minor (`1.x`) | when the next minor is released |
+| Node.js | 22, 24, 26 (tested in CI) | Node.js 22: 2027-04-30; dropped in the next minor after its end of life |
+| PostgreSQL / Supabase | 15 or newer | follows PostgreSQL's versioning policy |
+| MySQL / MariaDB, SQL Server, MongoDB, CouchDB, Redis | versions tested in CI (`.github/workflows/ci.yml`) and their supported successors | follows the vendors' lifecycles |
+| Drivers and SDKs | the versions the type checks run against (`package.json` devDependencies) and newer compatible ones | – |
+
 ## Reporting a vulnerability
 
 Please do **not** open a public issue. Report vulnerabilities privately via
 [GitHub Security Advisories](https://github.com/beatbrackerz/eventstore/security/advisories/new).
-You will get an answer within a few working days.
+We acknowledge reports within 2 working days.
+
+## Handling vulnerabilities (C5 OPS-18, PSS-03, SIM-01)
+
+1. **Triage** within 2 working days: reproduce, rate with **CVSS 4.0** (and EPSS for third-party CVEs), decide whether this package is affected.
+2. **Fix** within these deadlines from the triage:
+
+   | Severity (CVSS 4.0) | Deadline |
+   |---|---|
+   | Critical (9.0–10.0) | 7 days |
+   | High (7.0–8.9) | 30 days |
+   | Medium (4.0–6.9) | 90 days |
+   | Low (0.1–3.9) | next release |
+
+3. **Publish** a GitHub Security Advisory with a CVE, the affected and fixed versions, the CVSS vector and a workaround if there is one; the release notes link it. Users watching the repository or depending on the package (Dependabot alerts) are notified by GitHub.
+4. **Post-mortem** for Critical and High: cause, why tests and reviews did not catch it, what changes – recorded in the advisory or a linked issue.
+
+Third-party advisories are evaluated **daily**: Dependabot checks npm dependencies daily and GitHub Actions weekly, and alerts on new advisories; every alert is triaged with the deadlines above (the history of alerts and their pull requests is the evidence). `npm audit --omit=dev` fails CI for any known vulnerability of a runtime dependency.
+
+## Security incidents
+
+An incident is a vulnerability being exploited, a leaked secret of this repository or its release pipeline, or a compromised release. The maintainer: (1) contains it – revoke tokens, deprecate affected package versions (`npm deprecate`), disable the release workflow; (2) informs users through a Security Advisory within 24 hours of confirmation; (3) fixes and releases; (4) writes the post-mortem. Incidents in services that use this package are handled by their operators (see `docs/C5.md`, shared responsibility).
 
 ## Hardening built into this package
 
@@ -19,6 +48,8 @@ You will get an answer within a few working days.
 - The SQL and MongoDB adapters bind every value as a parameter and accept only plain identifiers for table, column, collection and field names, so names from requests cannot inject SQL or `$` operators.
 - Optional compliance mode (`compliance: { mode: 'c5' }`, see `docs/C5.md`): AES-256-GCM envelope encryption with keys in a KMS, integrity checks, crypto-shredding and a tamper-evident audit trail.
 - CI installs dependencies with `--ignore-scripts`; the release job never runs dependency install scripts with its publish token.
+- Every release carries an SBOM (CycloneDX, `sbom/sbom.cdx.json` in the package and on the GitHub release) and build provenance: `gh attestation verify <tarball> --repo beatbrackerz/eventstore`.
+- Static analysis (CodeQL, `security-extended`), secret scanning (Gitleaks), linting (oxlint) and the secure coding rules (`docs/SECURE-CODING.md`) run on every pull request.
 
 ## Known, accepted advisories (development only)
 

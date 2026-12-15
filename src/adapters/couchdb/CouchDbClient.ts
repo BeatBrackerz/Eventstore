@@ -1,3 +1,5 @@
+import type {TransportInfo} from "../../ports/index.js";
+import {urlTransport} from "../shared/transport.js";
 import type {EventRecord} from "../../domain/index.js";
 import {groupByStream, pad} from "../shared/records.js";
 
@@ -6,6 +8,7 @@ import {groupByStream, pad} from "../shared/records.js";
  * (`nano(url).use('events')`) satisfies it structurally.
  */
 export interface CouchDbLike {
+    config?: { url?: string };
     get(id: string): Promise<any>;
     bulk(body: { docs: object[] }): Promise<Array<{ id: string; rev?: string; error?: string; reason?: string }>>;
     list(params: { startkey?: string; endkey?: string; include_docs?: boolean; descending?: boolean; limit?: number }): Promise<{ rows: Array<{ id: string; value?: { rev: string }; doc?: any }> }>;
@@ -64,4 +67,9 @@ export async function findAll(db: CouchDbLike, selector: object): Promise<any[]>
         if (page.docs.length < PAGE || !page.bookmark) return docs;
         bookmark = page.bookmark;
     }
+}
+
+/** Transport of a CouchDB database (C5 CRY-04): its server URL */
+export function couchDbTransport(db: CouchDbLike): TransportInfo {
+    return urlTransport(db.config?.url, 'CouchDB (nano)');
 }

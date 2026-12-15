@@ -1,3 +1,4 @@
+import type {ITransportAware} from "./ITransportAware.js";
 /**
  * Port: Key Provider (key encryption keys, KEK)
  *
@@ -5,7 +6,7 @@
  * system (KMS/HSM). `context` binds a wrapped key to its use (additional authenticated data /
  * encryption context where the KMS supports it): unwrapping with another context fails.
  */
-export interface IKeyProvider {
+export interface IKeyProvider extends ITransportAware {
     /**
      * Where the key encryption key lives: 'kms' (default) – a KMS/HSM it never leaves; 'local' – this
      * process' memory (development and tests only; the C5 mode refuses it unless explicitly allowed)

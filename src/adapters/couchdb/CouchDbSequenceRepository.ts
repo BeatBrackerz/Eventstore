@@ -1,4 +1,4 @@
-import type {ISequenceRepository} from "../../ports/index.js";
+import type {ISequenceRepository, TransportInfo} from "../../ports/index.js";
 import type {CouchDbLike} from "./CouchDbClient.js";
 import {CouchDbEventRepository} from "./CouchDbEventRepository.js";
 
@@ -11,6 +11,10 @@ export class CouchDbSequenceRepository implements ISequenceRepository {
 
     constructor(db: CouchDbLike) {
         this.events = new CouchDbEventRepository(db);
+    }
+
+    transport(): TransportInfo {
+        return this.events.transport();
     }
 
     async getCurrentSequence(aggregateId: string, aggregateType: string): Promise<number> {

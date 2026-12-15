@@ -12,6 +12,7 @@ import {
 } from "../domain/index.js";
 import type {
     IEventStore,
+    ILogger,
     AggregateStatsData,
     ICacheService,
     IEventPublisher,
@@ -36,6 +37,7 @@ import {
 import {cloneJson, SingleFlight} from "./SingleFlight.js";
 import {ProjectionEngine, type ProjectionOptions} from "./ProjectionEngine.js";
 import {ReadModels} from "./ReadModels.js";
+import {consoleLogger, type Logging, logError} from "./logging.js";
 import type {ProjectionDefinition} from "../ports/index.js";
 
 /**
@@ -53,6 +55,8 @@ export interface EventStoreConfig {
     projectionOptions?: ProjectionOptions;
     /** Encryption, crypto-shredding and audit trail for BSI C5 (see docs/C5.md) */
     compliance?: ComplianceConfig;
+    /** Where handled errors are reported (default: console); redacted in the compliance mode */
+    logger?: ILogger;
 }
 
 /**
@@ -71,23 +75,31 @@ export class EventStore implements IEventStore {
     readonly compliance?: ComplianceService;
 
     private readonly config: EventStoreConfig;
+    private readonly logging: Logging;
 
     constructor(config: EventStoreConfig) {
         if (config.compliance) {
-            const runtime = new ComplianceRuntime(config.compliance);
+            const runtime = new ComplianceRuntime(config.compliance, { logger: config.logger ?? consoleLogger, redact: true });
+            runtime.checkTransport([
+                config.eventRepository, config.sequenceRepository, config.snapshotRepository, config.cacheService, config.eventPublisher,
+                config.readModelStore, ...(config.projections ?? []).map(p => p.store),
+                config.compliance.keyStore, config.compliance.keyProvider, config.compliance.audit,
+            ]);
             config = { ...config, ...runtime.apply(config) };
             this.compliance = new ComplianceService(runtime, config.eventRepository, config.snapshotRepository,
                 target => target ? this.clearAggregateCache(target.aggregateId, target.aggregateType) : this.cache.clear(),
                 target => this.projections.erase(target));
         }
         this.config = config;
-        this.cache = new AggregateCache(config.cacheService, config.cache);
+        this.logging = { logger: config.logger ?? consoleLogger, redact: config.compliance !== undefined };
+        this.cache = new AggregateCache(config.cacheService, config.cache, this.logging);
         this.projections = new ProjectionEngine(
             config.eventRepository,
             config.readModelStore,
             config.projections,
             config.projectionOptions,
-            config.eventPublisher
+            config.eventPublisher,
+            this.logging
         );
         this.readModels = new ReadModels(this.projections, config.compliance?.tenant);
     }
@@ -587,7 +599,7 @@ export class EventStore implements IEventStore {
         try {
             await this.cache.clear();
         } catch (err) {
-            console.error('Failed to clear cache:', err);
+            logError(this.logging, 'clearing the cache failed', err);
         }
     }
 
@@ -610,7 +622,7 @@ export class EventStore implements IEventStore {
                 this.getAggregateStats(aggregateId, aggregateType),
             ]);
         } catch (err) {
-            console.error('Failed to warm up cache:', err);
+            logError(this.logging, 'warming up the cache failed', err);
         }
     }
 
@@ -642,7 +654,7 @@ export class EventStore implements IEventStore {
             try {
                 stats.info = await service.stats(this.cache.pattern());
             } catch (err) {
-                console.error('Failed to get cache stats:', err);
+                logError(this.logging, 'reading cache statistics failed', err);
             }
         }
 

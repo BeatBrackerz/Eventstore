@@ -1,0 +1,51 @@
+name: Evidence archive
+
+# Artifacts expire after 90 days; C5 Type 2 attestations need the evidence of the whole observation
+# period (6–12 months). On the 1st of every month this archives last month's test reports and SBOMs
+# as the assets of a GitHub release `evidence-YYYY-MM`, which does not expire (C5 DEV-07, T-012).
+on:
+  schedule:
+    - cron: '17 4 1 * *'
+  workflow_dispatch:
+    inputs:
+      month:
+        description: 'Month to archive (YYYY-MM, default: last month)'
+        required: false
+
+permissions: {}
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      actions: read # list and download artifacts
+    steps:
+      - name: Archive last month's reports
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          MONTH: ${{ inputs.month }}
+        run: |
+          set -euo pipefail
+          month="${MONTH:-$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)}"
+          mkdir -p evidence
+          page=1
+          while :; do
+            artifacts=$(gh api "repos/$REPO/actions/artifacts?per_page=100&page=$page" \
+              --jq ".artifacts[] | select(.expired == false) | select(.created_at | startswith(\"$month\")) | select(.name | test(\"^(test-report-|sbom-)\")) | \"\(.id) \(.name) \(.workflow_run.head_sha[0:7]) \(.created_at)\"")
+            while read -r id name sha created; do
+              [ -z "$id" ] && continue
+              gh api "repos/$REPO/actions/artifacts/$id/zip" > "evidence/${created:0:10}_${sha}_${name}.zip"
+            done <<< "$artifacts"
+            count=$(gh api "repos/$REPO/actions/artifacts?per_page=100&page=$page" --jq '.artifacts | length')
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          ls evidence | wc -l
+          (cd evidence && sha256sum * > SHA256SUMS) || true
+          tar -czf "evidence-$month.tar.gz" evidence
+          gh release view "evidence-$month" --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create "evidence-$month" --repo "$REPO" --title "Evidence $month" --prerelease \
+              --notes "Test reports and SBOMs of $month (C5 evidence archive). Checksums: SHA256SUMS inside the archive."
+          gh release upload "evidence-$month" "evidence-$month.tar.gz" --repo "$REPO" --clobber

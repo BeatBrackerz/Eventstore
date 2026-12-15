@@ -30,6 +30,12 @@ export interface ICompliance {
     shred(target: ShredTarget): Promise<number>;
     /** Like `shred`, and returns the evidence of erasure across keys, snapshots, caches and read models */
     erase(target: ShredTarget): Promise<ErasureProof>;
+    /**
+     * Start a new data key for a scope immediately (suspected compromise of a data key, CRY-13): new
+     * records use it, existing ones stay readable with their key. To also make the old records'
+     * key worthless, `erase` the scope and write the data again.
+     */
+    rotateDataKey(target: ShredTarget, reason: string): Promise<string>;
     /** Re-wrap data keys with the key provider's current KEK */
     rotateKeyEncryptionKeys(options?: { all?: boolean }): Promise<number>;
     /** Decrypt and verify every event and snapshot of an aggregate */

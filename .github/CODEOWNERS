@@ -1,0 +1,11 @@
+# Changes to these paths need a review by the code owners (C5 DEV-03, DEV-10)
+*                               @BeatBrackerz
+/src/app/compliance/            @BeatBrackerz
+/src/adapters/kms/              @BeatBrackerz
+/src/adapters/audit/            @BeatBrackerz
+/src/ports/                     @BeatBrackerz
+/sql/                           @BeatBrackerz
+/.github/                       @BeatBrackerz
+/compliance/                    @BeatBrackerz
+/docs/C5.md                     @BeatBrackerz
+/SECURITY.md                    @BeatBrackerz

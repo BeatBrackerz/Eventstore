@@ -1,7 +1,7 @@
 import {type CreateEventInput, type EventRecord, EventStoreError, type QueryEventsOptions} from "../../domain/index.js";
-import type {IEventRepository} from "../../ports/index.js";
+import type {IEventRepository, TransportInfo} from "../../ports/index.js";
 import {groupByStream, newEventRecord, selectEvents} from "../shared/records.js";
-import {batchDoc, batches, type CouchDbLike, descending, findAll, MAX_RETRIES, PAGE, streamPrefix} from "./CouchDbClient.js";
+import {batchDoc, batches, type CouchDbLike, descending, findAll, MAX_RETRIES, PAGE, streamPrefix, couchDbTransport} from "./CouchDbClient.js";
 
 /**
  * Event repository for CouchDB.
@@ -14,6 +14,10 @@ import {batchDoc, batches, type CouchDbLike, descending, findAll, MAX_RETRIES, P
  */
 export class CouchDbEventRepository implements IEventRepository {
     constructor(private readonly db: CouchDbLike) {}
+
+    transport(): TransportInfo {
+        return couchDbTransport(this.db);
+    }
 
     async saveEvent(event: CreateEventInput, sequenceNumber: number): Promise<EventRecord> {
         return (await this.saveEvents([{ event, sequenceNumber }]))[0];

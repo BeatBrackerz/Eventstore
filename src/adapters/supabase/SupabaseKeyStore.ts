@@ -1,6 +1,6 @@
 import {EventStoreError} from "../../domain/index.js";
-import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import type {AnySupabaseClient} from "./SupabaseClient.js";
+import type {IKeyStore, StoredDataKey, TransportInfo} from "../../ports/index.js";
+import {type AnySupabaseClient, supabaseTransport} from "./SupabaseClient.js";
 
 /**
  * Wrapped data keys in public.es_keys (sql/eventstore.sql: row level security, service role only)
@@ -12,6 +12,10 @@ export class SupabaseKeyStore implements IKeyStore {
         const { data, error } = await this.client.from('es_keys').select('*').eq('key_id', keyId).maybeSingle();
         if (error) throw new EventStoreError(`Failed to read data key: ${error.message}`, error);
         return data ? toKey(data) : null;
+    }
+
+    transport(): TransportInfo {
+        return supabaseTransport(this.client);
     }
 
     async findLatest(scope: string): Promise<StoredDataKey | null> {

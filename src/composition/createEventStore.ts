@@ -1,5 +1,5 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
-import type {IReadModelStore} from "../ports/index.js";
+import type {ILogger, IReadModelStore} from "../ports/index.js";
 import {type CacheConfig, createCacheService} from "./cache.js";
 import type {RedisClientLike} from "../adapters/redis/index.js";
 import {
@@ -24,6 +24,7 @@ export interface EventStoreBuilderConfig {
     projections?: readonly ProjectionDefinition[]; // Projections keeping read models up to date
     readModelStore?: IReadModelStore; // Default store of read models (default: tables in Supabase)
     projectionOptions?: ProjectionOptions;
+    logger?: ILogger; // Where handled errors are reported (default: console); redacted in the compliance mode
     compliance?: ComplianceConfig; // Encryption, crypto-shredding and audit trail for BSI C5
 }
 
@@ -53,5 +54,6 @@ export function createEventStore(config: EventStoreBuilderConfig): EventStore {
         projections: config.projections,
         projectionOptions: config.projectionOptions,
         compliance: config.compliance,
+        logger: config.logger,
     });
 }

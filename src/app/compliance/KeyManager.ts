@@ -101,8 +101,17 @@ export class KeyManager {
         this.cache.clear();
     }
 
-    private async currentKey(scope: string): Promise<{ keyId: string; key: Uint8Array }> {
-        const latest = await this.options.keyStore.findLatest(scope);
+    /** Start a new data key for a scope now (e.g. after a suspected compromise); older keys stay for reading */
+    async rotate(scope: string, reason: string): Promise<string> {
+        const hashed = hashScope(scope);
+        await this.pending.get(hashed)?.catch(() => undefined);
+        const created = this.currentKey(hashed, reason);
+        this.pending.set(hashed, created.finally(() => this.pending.delete(hashed)));
+        return (await created).keyId;
+    }
+
+    private async currentKey(scope: string, forceReason?: string): Promise<{ keyId: string; key: Uint8Array }> {
+        const latest = forceReason ? null : await this.options.keyStore.findLatest(scope);
         if (latest && Date.now() - Date.parse(latest.createdAt) < this.rotationMs) {
             const key = await this.keyForReading(latest.keyId);
             if (key) return { keyId: latest.keyId, key };
@@ -114,7 +123,7 @@ export class KeyManager {
         stored.wrappedKey = wrapped.wrappedKey;
         stored.kekId = wrapped.keyId;
         await this.options.keyStore.create(stored);
-        await this.options.audit({ action: 'key.create', outcome: 'success', keyId: stored.keyId, scope, detail: `kek ${stored.kekId}` });
+        await this.options.audit({ action: 'key.create', outcome: 'success', keyId: stored.keyId, scope, detail: `kek ${stored.kekId}${forceReason ? `; rotated: ${forceReason}` : ''}` });
         this.remember(stored.keyId, scope, key);
         return { keyId: stored.keyId, key };
     }

@@ -1,3 +1,4 @@
+import type {ITransportAware} from "./ITransportAware.js";
 /**
  * Entry of the audit trail. Never contains payloads, metadata or snapshot state – only who did
  * what to which aggregate, when, and with which outcome.
@@ -25,6 +26,6 @@ export interface AuditEntry {
 /**
  * Port: Audit Sink (e.g. a SIEM, a log pipeline or an append-only table)
  */
-export interface IAuditSink {
+export interface IAuditSink extends ITransportAware {
     record(entry: AuditEntry): void | Promise<void>;
 }

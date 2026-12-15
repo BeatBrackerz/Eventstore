@@ -1,6 +1,6 @@
 import {EventStoreError} from "../../domain/index.js";
-import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import type {CouchDbLike} from "./CouchDbClient.js";
+import type {IKeyStore, StoredDataKey, TransportInfo} from "../../ports/index.js";
+import {type CouchDbLike, couchDbTransport} from "./CouchDbClient.js";
 
 /**
  * Wrapped data keys as documents `k:<keyId>`. Deleting uses CouchDB deletion stubs; run
@@ -8,6 +8,10 @@ import type {CouchDbLike} from "./CouchDbClient.js";
  */
 export class CouchDbKeyStore implements IKeyStore {
     constructor(private readonly db: CouchDbLike) {}
+
+    transport(): TransportInfo {
+        return couchDbTransport(this.db);
+    }
 
     async get(keyId: string): Promise<StoredDataKey | null> {
         const { rows } = await this.db.list({ startkey: `k:${keyId}`, endkey: `k:${keyId}`, include_docs: true });

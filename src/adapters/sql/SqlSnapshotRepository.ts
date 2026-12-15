@@ -1,5 +1,5 @@
 import type {CreateSnapshotInput, SnapshotRecord} from "../../domain/index.js";
-import type {ISnapshotRepository} from "../../ports/index.js";
+import type {ISnapshotRepository, TransportInfo} from "../../ports/index.js";
 import {newSnapshotRecord} from "../shared/records.js";
 import {limitClause, type SqlExecutor} from "./SqlClient.js";
 import {toSnapshot} from "./SqlEventRepository.js";
@@ -14,6 +14,10 @@ export class SqlSnapshotRepository implements ISnapshotRepository {
 
     async saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord> {
         return (await this.saveSnapshots([snapshot]))[0];
+    }
+
+    transport(): TransportInfo {
+        return this.db.transport ?? { encrypted: 'unknown', description: `SQL (${this.db.dialect})` };
     }
 
     async saveSnapshots(snapshots: CreateSnapshotInput[]): Promise<SnapshotRecord[]> {

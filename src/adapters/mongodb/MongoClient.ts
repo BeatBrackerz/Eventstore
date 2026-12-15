@@ -1,3 +1,4 @@
+import type {TransportInfo} from "../../ports/index.js";
 import {EventStoreError} from "../../domain/index.js";
 
 /**
@@ -5,6 +6,7 @@ import {EventStoreError} from "../../domain/index.js";
  * A `MongoClient` satisfies it structurally, so the driver is only needed if you use MongoDB.
  */
 export interface MongoClientLike {
+    options?: { tls?: boolean; srvHost?: string; hosts?: unknown[] };
     db(name?: string): { collection(name: string): MongoCollectionLike };
     startSession(): MongoSessionLike;
 }
@@ -45,11 +47,13 @@ export class MongoCollections {
     readonly log: MongoCollectionLike;
     readonly snapshots: MongoCollectionLike;
     readonly projections: MongoCollectionLike;
+    readonly transport: TransportInfo;
     private readonly db: { collection(name: string): MongoCollectionLike };
 
     constructor(readonly client: MongoClientLike, options: MongoAdapterOptions = {}) {
         const prefix = options.collectionPrefix ?? 'es_';
         this.db = client.db(options.database);
+        this.transport = mongoTransport(client);
         this.events = this.db.collection(`${prefix}events`);
         this.streams = this.db.collection(`${prefix}streams`);
         this.log = this.db.collection(`${prefix}log`);
@@ -104,4 +108,12 @@ export function withoutId<T>(doc: Record<string, unknown> | null): T | null {
 /** The document of a findOneAndUpdate result (driver 6+: the document, older drivers: `{ value }`) */
 export function updatedDocument(result: any): any {
     return result && typeof result === 'object' && 'ok' in result && 'value' in result ? result.value : result;
+}
+
+/** Transport of a MongoDB client (C5 CRY-04): TLS is on for mongodb+srv URLs (Atlas) or with tls=true */
+export function mongoTransport(client: MongoClientLike): TransportInfo {
+    const options = client.options;
+    if (!options) return { encrypted: 'unknown', description: 'MongoDB' };
+    const host = options.srvHost ?? String(options.hosts?.[0] ?? '').replace(/:\d+$/, '');
+    return { encrypted: options.tls === true, host: host || undefined, description: 'MongoDB (mongodb)' };
 }

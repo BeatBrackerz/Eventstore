@@ -1,4 +1,4 @@
-import type {EventRecord, KeyScopeSource} from "../../domain/index.js";
+import type {EventRecord} from "../../domain/index.js";
 import type {ErasureProof, ICompliance, IEventRepository, ISnapshotRepository, ShredTarget, VerificationResult} from "../../ports/index.js";
 import {hashScope} from "./KeyManager.js";
 import type {ComplianceRuntime} from "./ComplianceRuntime.js";
@@ -47,6 +47,12 @@ export class ComplianceService implements ICompliance {
             detail: JSON.stringify({ snapshotsDeleted, readModels }),
         });
         return proof;
+    }
+
+    async rotateDataKey(target: ShredTarget, reason: string): Promise<string> {
+        const scope = 'scope' in target ? target.scope
+            : this.runtime.scope({ aggregate_type: target.aggregateType, aggregate_id: target.aggregateId, metadata: target.metadata });
+        return this.runtime.keys.rotate(scope, reason);
     }
 
     /** Re-wrap the data keys with the key provider's current KEK (CRY-07); by default only keys wrapped with another KEK */

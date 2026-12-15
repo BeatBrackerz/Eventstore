@@ -1,6 +1,6 @@
 import {CreateEventInput, EventRecord, EventStoreError, QueryEventsOptions} from "../../domain/index.js";
-import type {AggregateStatsData, IEventRepository, LoadedStream, ReadAllQuery, ReadAllResult, StreamQuery} from "../../ports/index.js";
-import {type AnySupabaseClient, DEFAULT_PAGE_SIZE, RpcSupport, type SupabaseAdapterOptions} from "./SupabaseClient.js";
+import type {AggregateStatsData, IEventRepository, LoadedStream, ReadAllQuery, ReadAllResult, StreamQuery, TransportInfo} from "../../ports/index.js";
+import {type AnySupabaseClient, DEFAULT_PAGE_SIZE, RpcSupport, type SupabaseAdapterOptions, supabaseTransport} from "./SupabaseClient.js";
 
 type EventFilters = Omit<QueryEventsOptions, 'limit' | 'order'>;
 type SortKey = ['sequence_number' | 'created_at' | 'id', boolean];
@@ -22,6 +22,10 @@ export class SupabaseEventRepository implements IEventRepository {
     constructor(private readonly client: AnySupabaseClient, options: SupabaseAdapterOptions = {}) {
         this.rpc = new RpcSupport(client, options.rpc);
         this.pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+    }
+
+    transport(): TransportInfo {
+        return supabaseTransport(this.client);
     }
 
     async saveEvent(event: CreateEventInput, sequenceNumber: number): Promise<EventRecord> {

@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "no-console": "error",
+    "no-eval": "error",
+    "no-new-func": "error",
+    "no-implied-eval": "error",
+    "no-unused-vars": "error",
+    "no-debugger": "error",
+    "no-var": "error",
+    "eqeqeq": [
+      "error",
+      "smart"
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/app/logging.ts",
+        "src/adapters/shared/logging.ts",
+        "test/**",
+        "bench/**",
+        "scripts/**"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**"
+  ]
+}

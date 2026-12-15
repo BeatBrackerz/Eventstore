@@ -1,3 +1,5 @@
+import type {TransportInfo} from "../../ports/index.js";
+import {urlTransport} from "../shared/transport.js";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {EventStoreError} from "../../domain/index.js";
 
@@ -63,4 +65,9 @@ export class RpcSupport {
 function isMissingFunction(error: { code?: string }): boolean {
     // PGRST202: not in PostgREST's schema cache, 42883: undefined_function
     return error.code === 'PGRST202' || error.code === '42883';
+}
+
+/** Transport of a Supabase client (C5 CRY-04): its project URL */
+export function supabaseTransport(client: AnySupabaseClient): TransportInfo {
+    return urlTransport((client as unknown as { supabaseUrl?: string }).supabaseUrl, 'Supabase (supabase-js)');
 }
