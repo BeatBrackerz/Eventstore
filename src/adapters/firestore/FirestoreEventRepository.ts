@@ -1,81 +1,15 @@
-import type {CreateEventInput, CreateSnapshotInput, EventRecord, QueryEventsOptions, SnapshotRecord} from "../../domain/index.js";
-import type {IEventRepository, ISequenceRepository, ISnapshotRepository, ReadAllQuery, ReadAllResult} from "../../ports/index.js";
-import {groupByStream, newEventRecord, newSnapshotRecord, pad, readAllResult, snapshotsNewestFirst} from "../shared/records.js";
-
-/**
- * Minimal subset of the Firestore server SDK used by the Firestore adapters: a `Firestore`
- * instance from `@google-cloud/firestore` (or `firebase-admin`'s `getFirestore()`) satisfies it.
- */
-export interface FirestoreLike {
-    collection(path: string): FirestoreQueryLike & { doc(id: string): FirestoreDocRefLike };
-    runTransaction<T>(work: (tx: FirestoreTransactionLike) => Promise<T>, options?: { maxAttempts?: number }): Promise<T>;
-}
-
-export interface FirestoreDocRefLike {
-    get(): Promise<{ exists: boolean; data(): any }>;
-    create(data: any): Promise<unknown>;
-    update(data: any): Promise<unknown>;
-    delete(): Promise<unknown>;
-}
-
-export interface FirestoreQueryLike {
-    where(field: string, op: string, value: unknown): FirestoreQueryLike;
-    orderBy(field: string, direction?: 'asc' | 'desc'): FirestoreQueryLike;
-    limit(n: number): FirestoreQueryLike;
-    get(): Promise<{ docs: Array<{ data(): any; ref: FirestoreDocRefLike }> }>;
-}
-
-export interface FirestoreTransactionLike {
-    get(ref: FirestoreDocRefLike): Promise<{ exists: boolean; data(): any }>;
-    set(ref: FirestoreDocRefLike, data: object): unknown;
-    create(ref: FirestoreDocRefLike, data: object): unknown;
-}
-
-/**
- * Options of the Firestore adapters
- */
-export interface FirestoreAdapterOptions {
-    collectionPrefix?: string; // Prefix of the collections (default: 'es_')
-}
-
-/**
- * Composite indexes the adapters' queries need (firestore.indexes.json). The emulator does not
- * require them; production does.
- */
-export const firestoreIndexes = (prefix = 'es_') => ({
-    indexes: [
-        { collectionGroup: `${prefix}events`, queryScope: 'COLLECTION', fields: [
-            { fieldPath: 'aggregate_type', order: 'ASCENDING' }, { fieldPath: 'aggregate_id', order: 'ASCENDING' }, { fieldPath: 'sequence_number', order: 'ASCENDING' }] },
-        { collectionGroup: `${prefix}events`, queryScope: 'COLLECTION', fields: [
-            { fieldPath: 'type', order: 'ASCENDING' }, { fieldPath: 'global_position', order: 'DESCENDING' }] },
-        { collectionGroup: `${prefix}snapshots`, queryScope: 'COLLECTION', fields: [
-            { fieldPath: 'aggregate_type', order: 'ASCENDING' }, { fieldPath: 'aggregate_id', order: 'ASCENDING' }, { fieldPath: 'sequence_number', order: 'DESCENDING' }] },
-    ],
-});
-
-const SCAN = 1000;
-// Every append contends for the log head: allow more attempts than the SDK's default of 5
-const MAX_ATTEMPTS = 30;
-
-class Collections {
-    readonly events; readonly streams; readonly log; readonly snapshots;
-
-    constructor(readonly db: FirestoreLike, options: FirestoreAdapterOptions) {
-        const prefix = options.collectionPrefix ?? 'es_';
-        this.events = db.collection(`${prefix}events`);
-        this.streams = db.collection(`${prefix}streams`);
-        this.log = db.collection(`${prefix}log`).doc('head');
-        this.snapshots = db.collection(`${prefix}snapshots`);
-    }
-
-    stream(aggregateType: string, aggregateId: string): FirestoreDocRefLike {
-        return this.streams.doc(`${encodeURIComponent(aggregateType)}~${encodeURIComponent(aggregateId)}`);
-    }
-
-    streamEvents(aggregateType: string, aggregateId: string): FirestoreQueryLike {
-        return this.events.where('aggregate_type', '==', aggregateType).where('aggregate_id', '==', aggregateId);
-    }
-}
+import type {CreateEventInput, EventRecord, QueryEventsOptions} from "../../domain/index.js";
+import type {IEventRepository, ReadAllQuery, ReadAllResult} from "../../ports/index.js";
+import {groupByStream, newEventRecord, pad, readAllResult} from "../shared/records.js";
+import {
+    Collections,
+    type FirestoreAdapterOptions,
+    type FirestoreDocRefLike,
+    type FirestoreLike,
+    type FirestoreQueryLike,
+    MAX_ATTEMPTS,
+    SCAN,
+} from "./FirestoreClient.js";
 
 /**
  * Event repository for Firestore. An append is one transaction that reads and moves the log's head
@@ -174,80 +108,5 @@ export class FirestoreEventRepository implements IEventRepository {
             for (const r of records) tx.create(this.c.events.doc(`${encodeURIComponent(r.aggregate_type)}~${encodeURIComponent(r.aggregate_id)}~${pad(r.sequence_number)}`), { ...r });
             return records;
         }, { maxAttempts: MAX_ATTEMPTS });
-    }
-}
-
-/**
- * Sequence numbers of the Firestore adapters (collection es_streams)
- */
-export class FirestoreSequenceRepository implements ISequenceRepository {
-    private readonly c: Collections;
-
-    constructor(db: FirestoreLike, options: FirestoreAdapterOptions = {}) {
-        this.c = new Collections(db, options);
-    }
-
-    async getCurrentSequence(aggregateId: string, aggregateType: string): Promise<number> {
-        return Number((await this.c.stream(aggregateType, aggregateId).get()).data()?.last_sequence ?? 0);
-    }
-
-    async getNextSequence(aggregateId: string, aggregateType: string, count = 1): Promise<number> {
-        const ref = this.c.stream(aggregateType, aggregateId);
-        return this.c.db.runTransaction(async tx => {
-            const doc = await tx.get(ref);
-            const current = Number(doc.exists ? doc.data().last_sequence : 0);
-            tx.set(ref, { last_sequence: current + count });
-            return current + 1;
-        });
-    }
-}
-
-/**
- * Snapshots of the Firestore adapters (collection es_snapshots)
- */
-export class FirestoreSnapshotRepository implements ISnapshotRepository {
-    private readonly c: Collections;
-
-    constructor(db: FirestoreLike, options: FirestoreAdapterOptions = {}) {
-        this.c = new Collections(db, options);
-    }
-
-    async saveSnapshot(snapshot: CreateSnapshotInput): Promise<SnapshotRecord> {
-        const record = newSnapshotRecord(snapshot, new Date().toISOString());
-        await this.c.db.runTransaction(async tx => { tx.create(this.c.snapshots.doc(record.id), { ...record }); });
-        return record;
-    }
-
-    async findLatestSnapshot(aggregateId: string, aggregateType: string): Promise<SnapshotRecord | null> {
-        return this.newest(aggregateType, aggregateId);
-    }
-
-    async findSnapshotAtSequence(aggregateId: string, aggregateType: string, sequenceNumber: number): Promise<SnapshotRecord | null> {
-        return this.newest(aggregateType, aggregateId, ['<=', sequenceNumber]);
-    }
-
-    async findLatestSnapshotAfter(aggregateId: string, aggregateType: string, afterSequence: number): Promise<SnapshotRecord | null> {
-        return this.newest(aggregateType, aggregateId, ['>', afterSequence]);
-    }
-
-    async deleteOldSnapshots(aggregateId: string, aggregateType: string, keepCount: number): Promise<number> {
-        const docs = (await this.query(aggregateType, aggregateId).get()).docs;
-        const ordered = snapshotsNewestFirst(docs.map(d => d.data()));
-        const doomed = new Set(ordered.slice(Math.max(0, keepCount)).map(s => s.id));
-        const refs = docs.filter(d => doomed.has(d.data().id)).map(d => d.ref);
-        for (const ref of refs) await ref.delete();
-        return refs.length;
-    }
-
-    private async newest(aggregateType: string, aggregateId: string, condition?: [string, number]): Promise<SnapshotRecord | null> {
-        let query = this.query(aggregateType, aggregateId);
-        if (condition) query = query.where('sequence_number', condition[0], condition[1]);
-        // A few candidates with the highest sequence number, ordered by time here (no extra index needed)
-        const docs = (await query.orderBy('sequence_number', 'desc').limit(20).get()).docs.map(d => d.data() as SnapshotRecord);
-        return snapshotsNewestFirst(docs)[0] ?? null;
-    }
-
-    private query(aggregateType: string, aggregateId: string): FirestoreQueryLike {
-        return this.c.snapshots.where('aggregate_type', '==', aggregateType).where('aggregate_id', '==', aggregateId);
     }
 }

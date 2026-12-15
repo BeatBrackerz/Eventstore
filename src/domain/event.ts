@@ -75,12 +75,3 @@ export interface EventProjection<T = any> {
     applyEvent: (state: T, event: EventRecord) => T;
 }
 
-/**
- * Event store error
- */
-export class EventStoreError extends Error {
-    constructor(message: string, public readonly cause?: unknown) {
-        super(message);
-        this.name = 'EventStoreError';
-    }
-}

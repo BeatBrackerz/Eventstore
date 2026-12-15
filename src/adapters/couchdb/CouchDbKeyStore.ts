@@ -1,6 +1,6 @@
 import {EventStoreError} from "../../domain/index.js";
 import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import type {CouchDbLike} from "./CouchDbEventRepository.js";
+import type {CouchDbLike} from "./CouchDbClient.js";
 
 /**
  * Wrapped data keys as documents `k:<keyId>`. Deleting uses CouchDB deletion stubs; run

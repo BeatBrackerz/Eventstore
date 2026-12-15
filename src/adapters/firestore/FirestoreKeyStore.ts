@@ -1,5 +1,5 @@
 import type {IKeyStore, StoredDataKey} from "../../ports/index.js";
-import type {FirestoreAdapterOptions, FirestoreLike, FirestoreQueryLike} from "./FirestoreEventRepository.js";
+import type {FirestoreAdapterOptions, FirestoreLike, FirestoreQueryLike} from "./FirestoreClient.js";
 
 /**
  * Wrapped data keys in the collection es_keys (document id: key id). Composite index:

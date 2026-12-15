@@ -848,41 +848,36 @@ The gains come from round trips, so they grow with the latency between your appl
 
 ## Architecture
 
+Hexagonal architecture (ports and adapters), enforced by an architecture test on every CI run – details, rules and conventions in **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+
 ```mermaid
-flowchart TB
-    subgraph application["Application"]
-        ES["EventStore<br/>appends, aggregate reads, replays"]
-        PE["ProjectionEngine<br/>checkpoints, batches, inline / background"]
-        RM["ReadModels<br/>get, find, consistentWith"]
-        AC["AggregateCache · SingleFlight"]
+flowchart LR
+    caller["Your application"]
+    subgraph hexagon["Hexagon"]
+        direction LR
+        in["Inbound ports<br/>IEventStore · IProjections · IReadModels · ICompliance"]
+        app["Application<br/>EventStore · ProjectionEngine · ReadModels · compliance"]
+        out["Outbound ports<br/>repositories · cache · publisher · read model store<br/>key provider · key store · audit sink"]
+        domain["Domain"]
+        in --> app --> out
+        app --> domain
     end
-    subgraph ports["Ports"]
-        P1["IEventRepository"]
-        P2["ISnapshotRepository · ISequenceRepository"]
-        P3["ICacheService"]
-        P4["IEventPublisher"]
-        P5["IReadModelStore"]
-    end
-    subgraph adapters["Adapters"]
-        A1["SupabaseEventRepository"]
-        A2["SupabaseSnapshotRepository · SupabaseSequenceRepository"]
-        A3["MemoryCacheService · RedisCacheService · NoOpCacheService"]
-        A4["SupabaseEventPublisher"]
-        A5["SupabaseReadModelStore · ElasticsearchReadModelStore · MemoryReadModelStore"]
-    end
-    ES --> AC
-    ES --> PE
-    RM --> PE
-    ES --> P1 & P2 & P3 & P4
-    PE --> P1 & P5
-    P1 --- A1
-    P2 --- A2
-    P3 --- A3
-    P4 --- A4
-    P5 --- A5
+    adapters["Adapters<br/>supabase · sql · mongodb · dynamodb · firestore · redis<br/>couchdb · elasticsearch · memory · kms · audit"]
+    composition["Composition root<br/>createEventStore · create…EventStore"]
+    caller --> in
+    adapters -. implement .-> out
+    composition --> app & adapters
 ```
 
-The application layer depends only on the ports. Optional port methods (`appendEvents`, `loadStream`, `readAll`, …) are fast paths: adapters that cannot provide them resolve to `undefined` and the event store falls back to the required methods – except projections, which need `readAll`.
+| Layer | Folder | Depends on |
+|---|---|---|
+| Domain | `src/domain` | nothing |
+| Ports | `src/ports/inbound`, `src/ports/outbound` | domain |
+| Application | `src/app` | domain, ports – no packages, no `node:*` (runs on Node.js, Deno, Bun, edge) |
+| Adapters | `src/adapters/<technology>` | domain, ports |
+| Composition root | `src/composition` | everything |
+
+Program against the inbound ports (`IEventStore`, `IReadModels`, …) to mock the store in your own tests. Optional outbound port methods (`appendEvents`, `loadStream`, `readAll`, …) are fast paths: adapters that cannot provide them resolve to `undefined` and the event store falls back to the required methods – except projections, which need `readAll`.
 
 ## Configuration
 
@@ -985,7 +980,7 @@ The public API is unchanged. Behaviour changes to be aware of:
 
 ## API Reference
 
-`createEventStore`, `EventStore`, `ProjectionEngine`, `ReadModels` and all types, ports and adapters are exported from the package root ([`src/index.ts`](src/index.ts)) and documented with TSDoc comments in the sources – [`src/app/EventStore.ts`](src/app/EventStore.ts), [`src/app/ProjectionEngine.ts`](src/app/ProjectionEngine.ts) – and in the shipped type declarations, so editors show the documentation on hover.
+`createEventStore`, `EventStore`, `ProjectionEngine`, `ReadModels` and all types, ports and adapters are exported from the package root ([`src/index.ts`](src/index.ts)) and documented with TSDoc comments in the sources – the inbound ports [`src/ports/inbound/`](src/ports/inbound/), [`src/app/EventStore.ts`](src/app/EventStore.ts), [`src/app/ProjectionEngine.ts`](src/app/ProjectionEngine.ts) – and in the shipped type declarations, so editors show the documentation on hover.
 
 ## Contributing
 

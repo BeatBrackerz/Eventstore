@@ -1,14 +1,6 @@
-import {createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID} from "node:crypto";
 import {EventStoreError} from "../../domain/index.js";
-import type {AuditEntry, IAuditSink, IKeyProvider, IKeyStore, StoredDataKey} from "../../ports/index.js";
-
-/**
- * Cryptography of the compliance layer (BSI TR-02102-1): AES-256 in GCM mode with 96-bit random
- * IVs and 128-bit tags; keys and IVs from the operating system's CSPRNG (node:crypto).
- */
-export const ALGORITHM = 'aes-256-gcm';
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
+import {randomBytes, randomId, sha256Hex} from "./crypto.js";
+import type {AuditEntry, IKeyProvider, IKeyStore, StoredDataKey} from "../../ports/index.js";
 
 /** Encrypted value as stored in place of a payload or snapshot state */
 export interface Envelope {
@@ -22,39 +14,9 @@ export function isEnvelope(value: unknown): value is Envelope {
     return typeof value === 'object' && value !== null && (value as Envelope).es_enc === 1 && typeof (value as Envelope).kid === 'string';
 }
 
-export function seal(key: Uint8Array, plaintext: Uint8Array, aad: string): { iv: string; ct: string } {
-    const iv = randomBytes(IV_BYTES);
-    const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: TAG_BYTES });
-    cipher.setAAD(Buffer.from(aad, 'utf8'));
-    const ct = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
-    return { iv: iv.toString('base64'), ct: ct.toString('base64') };
-}
-
-/** Throws if the ciphertext, the IV or the associated data were changed */
-export function open(key: Uint8Array, iv: string, ct: string, aad: string): Buffer {
-    const data = Buffer.from(ct, 'base64');
-    if (data.length < TAG_BYTES) throw new IntegrityError('ciphertext too short');
-    const decipher = createDecipheriv(ALGORITHM, key, Buffer.from(iv, 'base64'), { authTagLength: TAG_BYTES });
-    decipher.setAAD(Buffer.from(aad, 'utf8'));
-    decipher.setAuthTag(data.subarray(data.length - TAG_BYTES));
-    try {
-        return Buffer.concat([decipher.update(data.subarray(0, data.length - TAG_BYTES)), decipher.final()]);
-    } catch {
-        throw new IntegrityError('authentication failed');
-    }
-}
-
-/** Stored data failed its integrity check: it was changed or does not belong where it is */
-export class IntegrityError extends EventStoreError {
-    constructor(detail: string) {
-        super(`Integrity check failed: ${detail}`);
-        this.name = 'IntegrityError';
-    }
-}
-
 /** SHA-256 of a key scope: stored instead of the scope, which may identify a person */
 export function hashScope(scope: string): string {
-    return createHash('sha256').update(`es-scope:${scope}`, 'utf8').digest('hex');
+    return sha256Hex(`es-scope:${scope}`);
 }
 
 export interface KeyManagerOptions {
@@ -146,7 +108,7 @@ export class KeyManager {
         }
 
         const key = randomBytes(32);
-        const stored: StoredDataKey = { keyId: randomUUID(), scope, wrappedKey: '', kekId: '', createdAt: new Date().toISOString() };
+        const stored: StoredDataKey = { keyId: randomId(), scope, wrappedKey: '', kekId: '', createdAt: new Date().toISOString() };
         const wrapped = await this.options.keyProvider.wrap(key, context(stored));
         stored.wrappedKey = wrapped.wrappedKey;
         stored.kekId = wrapped.keyId;

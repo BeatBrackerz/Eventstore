@@ -1,6 +1,31 @@
 import type {ICacheService, AggregateStatsData} from "../ports/index.js";
-import type {CacheConfig, EventRecord, SnapshotRecord} from "../domain/index.js";
-import {NoOpCacheService} from "../adapters/NoOpCacheService.js";
+import type {EventRecord, SnapshotRecord} from "../domain/index.js";
+
+/**
+ * How the application caches aggregate reads (part of `CacheConfig`)
+ */
+export interface AggregateCacheConfig {
+    enabled?: boolean; // Set to false to disable caching entirely (default: true)
+    ttl?: {
+        events?: number; // TTL for event cache in seconds (default: 3600)
+        snapshots?: number; // TTL for snapshot cache in seconds (default: 7200)
+        sequences?: number; // TTL for sequence cache in seconds (default: 300)
+        aggregateEvents?: number; // TTL for aggregate event lists (default: 1800)
+    };
+    keyPrefix?: string; // Prefix for all cache keys (default: 'es:')
+    /**
+     * How old (in ms) cached aggregate data may be before a read asks the database for newer events.
+     * Events are immutable, so that check is a small delta query ("events after the cached sequence").
+     *
+     * - `0`: every read checks. Always consistent, even with several app instances.
+     * - `n > 0`: reads within `n` ms after the last check are served without a database round trip.
+     * - `Infinity`: trust the cache until this process' writes invalidate it or the TTL expires.
+     *
+     * Default: `0` for the built-in in-memory cache. For Redis and custom caches plain reads trust
+     * the cache (as in previous versions) while replays always check.
+     */
+    maxStalenessMs?: number;
+}
 
 export interface AggregateRef {
     aggregateId: string;
@@ -47,9 +72,9 @@ export class AggregateCache {
     private readonly generations = new Map<string, number>();
     private epoch = 0;
 
-    constructor(private readonly service: ICacheService, config: CacheConfig = {}) {
+    constructor(private readonly service: ICacheService, config: AggregateCacheConfig = {}) {
         const legacy = service as LegacyCacheService;
-        this.enabled = config.enabled !== false && !(service instanceof NoOpCacheService);
+        this.enabled = config.enabled !== false && service.enabled !== false;
         this.local = service.scope === 'local';
 
         const ttl = (type: keyof typeof DEFAULT_TTL) => config.ttl?.[type] ?? legacy.getTTL?.(type) ?? DEFAULT_TTL[type];

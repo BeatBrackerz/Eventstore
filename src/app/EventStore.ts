@@ -1,23 +1,17 @@
-import type {SupabaseClient} from "@supabase/supabase-js";
 import {
-    CacheConfig,
-    CreateEventInput, CreateSnapshotInput,
+    CreateEventInput,
+    CreateSnapshotInput,
     EventProjection,
     EventRecord,
     EventStoreError,
     type Position,
-    QueryEventsOptions, RedisClientLike, ReplayOptions, SnapshotRecord,
-    START_POSITION
+    QueryEventsOptions,
+    ReplayOptions,
+    SnapshotRecord,
+    START_POSITION,
 } from "../domain/index.js";
-import {
-    MemoryCacheService,
-    NoOpCacheService,
-    RedisCacheService,
-    SupabaseEventPublisher,
-    SupabaseEventRepository, SupabaseReadModelStore, SupabaseSequenceRepository,
-    SupabaseSnapshotRepository
-} from "../adapters/index.js";
 import type {
+    IEventStore,
     AggregateStatsData,
     ICacheService,
     IEventPublisher,
@@ -26,12 +20,23 @@ import type {
     ISequenceRepository,
     ISnapshotRepository,
     LoadedStream,
-    ReadAllResult
+    ReadAllResult,
 } from "../ports/index.js";
-import {type ComplianceConfig, ComplianceRuntime, ComplianceService} from "./compliance/Compliance.js";
-import {AggregateCache, type AggregateRef, type Freshness, lastSequence, sliceStream, type StreamEntry} from "./AggregateCache.js";
+import {type ComplianceConfig, ComplianceRuntime} from "./compliance/ComplianceRuntime.js";
+import {ComplianceService} from "./compliance/ComplianceService.js";
+import {
+    AggregateCache,
+    type AggregateCacheConfig,
+    type AggregateRef,
+    type Freshness,
+    lastSequence,
+    sliceStream,
+    type StreamEntry,
+} from "./AggregateCache.js";
 import {cloneJson, SingleFlight} from "./SingleFlight.js";
-import {type ProjectionDefinition, ProjectionEngine, type ProjectionOptions, ReadModels} from "./ProjectionEngine.js";
+import {ProjectionEngine, type ProjectionOptions} from "./ProjectionEngine.js";
+import {ReadModels} from "./ReadModels.js";
+import type {ProjectionDefinition} from "../ports/index.js";
 
 /**
  * Event Store Service Configuration
@@ -42,7 +47,7 @@ export interface EventStoreConfig {
     snapshotRepository: ISnapshotRepository;
     cacheService: ICacheService;
     eventPublisher?: IEventPublisher;
-    cache?: CacheConfig; // TTLs, key prefix and consistency of the cache
+    cache?: AggregateCacheConfig; // TTLs, key prefix and consistency of the cache
     readModelStore?: IReadModelStore; // Default store of projections and read model queries
     projections?: readonly ProjectionDefinition[];
     projectionOptions?: ProjectionOptions;
@@ -53,7 +58,7 @@ export interface EventStoreConfig {
 /**
  * Event Store Service - Core Business Logic
  */
-export class EventStore {
+export class EventStore implements IEventStore {
     /** Projections: catch up, rebuild, run in the background, status */
     readonly projections: ProjectionEngine;
     /** Queries of read models (the write side's read tables and search indices) */
@@ -632,21 +637,9 @@ export class EventStore {
             type: service.constructor.name,
         };
 
-        if (service instanceof MemoryCacheService) {
-            stats.info = {
-                keys: service.size,
-                memory: formatBytes(service.sizeBytes),
-            };
-        } else if (service instanceof RedisCacheService) {
+        if (service.stats) {
             try {
-                const keys = await service.countKeys(this.cache.pattern());
-                const info = await service.getRedisClient().info?.('memory') ?? '';
-                const memoryMatch = info.match(/used_memory_human:([^\r\n]+)/);
-
-                stats.info = {
-                    keys,
-                    memory: memoryMatch ? memoryMatch[1] : 'unknown',
-                };
+                stats.info = await service.stats(this.cache.pattern());
             } catch (err) {
                 console.error('Failed to get cache stats:', err);
             }
@@ -935,16 +928,6 @@ function computeStats(events: EventRecord[]): AggregateStatsData {
     };
 }
 
-function formatBytes(bytes: number): string {
-    const units = ['B', 'K', 'M', 'G'];
-    let value = bytes;
-    let unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-        value /= 1024;
-        unit++;
-    }
-    return `${value.toFixed(2)}${units[unit]}`;
-}
 
 // ============================================================================
 // FACTORY - Builder for Event Store with Supabase
@@ -953,59 +936,5 @@ function formatBytes(bytes: number): string {
 /**
  * Event Store Builder Configuration
  */
-export interface EventStoreBuilderConfig {
-    supabase: SupabaseClient<any, any, any>;
-    redis?: RedisClientLike; // Shared cache; without it an in-memory cache is used
-    cache?: CacheConfig;
-    enablePublisher?: boolean;
-    rpc?: boolean | 'auto'; // Use the database functions from sql/eventstore.sql (default: 'auto')
-    pageSize?: number; // Rows per request when paginating, at most PostgREST's max-rows (default: 1000)
-    projections?: readonly ProjectionDefinition[]; // Projections keeping read models up to date
-    readModelStore?: IReadModelStore; // Default store of read models (default: tables in Supabase)
-    projectionOptions?: ProjectionOptions;
-    compliance?: ComplianceConfig; // Encryption, crypto-shredding and audit trail for BSI C5
-}
-
-/**
- * Factory function to create Event Store with Supabase adapters
- */
-export function createEventStore(config: EventStoreBuilderConfig): EventStore {
-    const adapterOptions = { rpc: config.rpc ?? 'auto', pageSize: config.pageSize };
-    const eventRepository = new SupabaseEventRepository(config.supabase, adapterOptions);
-    const sequenceRepository = new SupabaseSequenceRepository(config.supabase);
-    const snapshotRepository = new SupabaseSnapshotRepository(config.supabase, adapterOptions);
-
-    const cacheService = createCacheService(config);
-
-    const eventPublisher = config.enablePublisher
-        ? new SupabaseEventPublisher(config.supabase)
-        : undefined;
-
-    return new EventStore({
-        eventRepository,
-        sequenceRepository,
-        snapshotRepository,
-        cacheService,
-        eventPublisher,
-        cache: config.cache,
-        readModelStore: config.readModelStore ?? new SupabaseReadModelStore(config.supabase, { pageSize: config.pageSize }),
-        projections: config.projections,
-        projectionOptions: config.projectionOptions,
-        compliance: config.compliance,
-    });
-}
-
-/**
- * Cache of aggregate reads: none if disabled, Redis if a client is given, otherwise in memory
- */
-export function createCacheService(config: { redis?: RedisClientLike; cache?: CacheConfig }): ICacheService {
-    const redis = config.redis ?? config.cache?.redis;
-    return config.cache?.enabled === false
-        ? new NoOpCacheService()
-        : redis
-            ? new RedisCacheService(redis, config.cache)
-            : new MemoryCacheService(config.cache?.memory);
-}
-
 // Default export
 export default EventStore;

@@ -1,5 +1,7 @@
 # C5 Audit — @beatbrackerz/eventstore · As of 2026-12-15 · Commit 0989a07
 
+> Evidence references updated on 2026-12-15 to the restructured source layout (hexagonal architecture, see `ARCHITECTURE.md`); the findings themselves are unchanged.
+
 Gap analysis against BSI C5:2025. Every statement "implemented" is backed by a reference `path:line`. Anything that cannot be evidenced in the repo is considered *not evidenced*. Criteria are referenced only by ID and title, not quoted. Measures: [C5-TODO.md](C5-TODO.md), milestones: [C5-ROADMAP.md](C5-ROADMAP.md), technical description of the compliance mode: [../docs/C5.md](../docs/C5.md).
 
 ## Scoping
@@ -103,21 +105,21 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 ### OPS — Operations
 
 #### OPS-10 · Policies for logging — 🟡 Maturity 2 / E1 · HIGH
-- **Current state:** An audit concept with fixed actions is defined (`src/ports/IAuditSink.ts`). The fail-closed behaviour when logging is in `src/app/compliance/Compliance.ts:123`.
-- **Gap:** The library writes errors directly with `console.error`, including `src/adapters/RedisCacheService.ts:42` and `src/app/ProjectionEngine.ts:134`. There is no configurable logger and no redaction.
+- **Current state:** An audit concept with fixed actions is defined (`src/ports/outbound/IAuditSink.ts`). The fail-closed behaviour when logging is in `src/app/compliance/ComplianceRuntime.ts:118`.
+- **Gap:** The library writes errors directly with `console.error`, including `src/adapters/redis/RedisCacheService.ts:42` and `src/app/ProjectionEngine.ts:76`. There is no configurable logger and no redaction.
 - **Measure:** → [T-014](C5-TODO.md#t-014)
 
 #### OPS-11 · Derived data / account data — 🟡 Maturity 2 / E1 · HIGH
-- **Current state:** Audit entries contain no content; the scope appears only as a SHA-256 hash (`src/app/compliance/KeyManager.ts:56`). A test ensures that no plaintext data ends up in the audit (`test/unit/Compliance.test.ts`, "stores payload and metadata only encrypted").
-- **Gap:** Error messages can carry values of cloud customer data into logs. For example, `src/adapters/ElasticsearchReadModelStore.ts:154` passes on the Elasticsearch error as JSON, which can quote field values. Projection errors are also logged unfiltered (`ProjectionEngine.ts:134`).
+- **Current state:** Audit entries contain no content; the scope appears only as a SHA-256 hash (`src/app/compliance/KeyManager.ts:18`). A test ensures that no plaintext data ends up in the audit (`test/unit/Compliance.test.ts`, "stores payload and metadata only encrypted").
+- **Gap:** Error messages can carry values of cloud customer data into logs. For example, `src/adapters/elasticsearch/ElasticsearchReadModelStore.ts:69` passes on the Elasticsearch error as JSON, which can quote field values. Projection errors are also logged unfiltered (`ProjectionEngine.ts:76`).
 - **Measure:** → [T-014](C5-TODO.md#t-014)
 
 #### OPS-13 · SIEM — 🟡 Maturity 2 / E1 · HIGH
-- **Current state:** `JsonLinesAuditSink` outputs JSON Lines for log shippers and SIEM (`src/adapters/audit/AuditSinks.ts:8`). Correlation and alerting lie with the operator.
+- **Current state:** `JsonLinesAuditSink` outputs JSON Lines for log shippers and SIEM (`src/adapters/audit/JsonLinesAuditSink.ts:7`). Correlation and alerting lie with the operator.
 
 #### OPS-14 · Retention/protection of logging data — 🟡 Maturity 2 / E1 · HIGH
 - **Current state:**
-  - `HashChainedAuditSink` chains the entries via SHA-256 (`AuditSinks.ts:32`), `verifyAuditChain` verifies the chain (`AuditSinks.ts:67`). A test evidences detection of modification, removal and reordering (`test/unit/Compliance.test.ts`, "HashChainedAuditSink").
+  - `HashChainedAuditSink` chains the entries via SHA-256 (`HashChainedAuditSink.ts:9`), `verifyAuditChain` verifies the chain (`HashChainedAuditSink.ts:44`). A test evidences detection of modification, removal and reordering (`test/unit/Compliance.test.ts`, "HashChainedAuditSink").
   - Events are immutable in the database, provided the operator calls `es_protect_events()` (`sql/eventstore.sql:1061`).
   - `es_enable_audit()` sets up pgaudit (`sql/eventstore.sql:1103`).
 - **Gap:** The last hash of the chain is not persisted; after a restart a new chain begins. There is no template for a scheduled verification of the chain.
@@ -125,12 +127,12 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 
 #### OPS-15 · Accountability — 🟡 Maturity 3 / E1 · HIGH
 - **Current state:**
-  - Every audit entry carries the `actor`, which is configurable (`src/app/compliance/Compliance.ts:122`, option `actor`).
-  - Every event carries `created_by` in plaintext (`src/domain/event.ts:28`). It is bound to the ciphertext (associated data, `Compliance.ts:461`).
+  - Every audit entry carries the `actor`, which is configurable (`src/app/compliance/ComplianceRuntime.ts:117`, option `actor`).
+  - Every event carries `created_by` in plaintext (`src/domain/event.ts:28`). It is bound to the ciphertext (associated data, `support.ts:3`).
   - The evidence arises at the operator, namely in their audit sink.
 
 #### OPS-17 · Availability of monitoring software — 🟡 Maturity 2 / E1 · HIGH
-- **Current state:** If the audit sink fails, the operation fails (fail-closed, `Compliance.ts:123`). There are therefore no unlogged actions. There is no heartbeat or metric for the outage.
+- **Current state:** If the audit sink fails, the operation fails (fail-closed, `ComplianceRuntime.ts:118`). There are therefore no unlogged actions. There is no heartbeat or metric for the outage.
 - **Measure:** → [T-015](C5-TODO.md#t-015)
 
 #### OPS-18 · Handling of vulnerabilities — 🔴 Maturity 1 / E1 · HIGH
@@ -153,7 +155,7 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 #### OPS-30/31 · Separation of datasets — 🔴 Maturity 1 / E0 · CRITICAL
 - **Current state:**
   - The library has no notion of tenants.
-  - Cryptographic separation is possible via `keyScope` (`Compliance.ts`, option `keyScope`). Enforcement at database level is the responsibility of the operator (RLS warning: `sql/eventstore.sql:1525`; RLS on new installation: `sql/eventstore.sql:83`).
+  - Cryptographic separation is possible via `keyScope` (`ComplianceRuntime.ts`, option `keyScope`). Enforcement at database level is the responsibility of the operator (RLS warning: `sql/eventstore.sql:1525`; RLS on new installation: `sql/eventstore.sql:83`).
 - **Gap:** There is no multi-tenant preset and no negative tests checking cross-tenant access.
 - **Measure:** → [T-004](C5-TODO.md#t-004)
 
@@ -172,12 +174,12 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 - **Measure:** → [T-003](C5-TODO.md#t-003)
 
 #### IAM-07 · Access to cloud customer data — 🟡 Maturity 2 / E1 · HIGH
-- **Current state:** Read accesses and exports are logged: `event.read` and `snapshot.read` (`Compliance.ts`, `auditReads`), `data.export` (`Compliance.ts:243`). Approval and notification of customers lie with the operator.
+- **Current state:** Read accesses and exports are logged: `event.read` and `snapshot.read` (`ComplianceRuntime.ts`, `auditReads`), `data.export` (`ComplianceService.ts:65`). Approval and notification of customers lie with the operator.
 
 ### CRY — Cryptography
 
 #### CRY-01 · Policy for cryptography — 🟡 Maturity 2 / E1 · HIGH
-- **Current state:** The algorithms follow BSI TR-02102-1: AES-256-GCM (`src/app/compliance/KeyManager.ts:9`), 96-bit random IV (`KeyManager.ts:26`), 128-bit tag. They are described in `docs/C5.md`. The cryptography policy of the service must be created by the operator.
+- **Current state:** The algorithms follow BSI TR-02102-1: AES-256-GCM (`src/app/compliance/crypto.ts:59`), 96-bit random IV (`crypto.ts:60`), 128-bit tag. They are described in `docs/C5.md`. The cryptography policy of the service must be created by the operator.
 
 #### CRY-01 (AC) · Post-quantum strategy — 🔴 Maturity 1 / E0 · LOW
 - **Current state:** The symmetric algorithms (AES-256) are considered robust. The envelope format is versioned (`es_enc: 1`) and thus crypto-agile. Azure Key Vault, however, wraps via RSA-OAEP (`src/adapters/kms/KeyProviders.ts`, `AzureKeyVaultKeyProvider`). A crypto inventory and a PQC plan are missing.
@@ -191,38 +193,38 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 - **Current state:** The procedure description is in `docs/C5.md`. The annual review is listed as a recurring obligation, but lies with the operator.
 
 #### CRY-04 · Protection in transit — 🔴 Maturity 1 / E1 · HIGH
-- **Current state:** Only the Vault adapter enforces HTTPS (`src/adapters/kms/KeyProviders.ts:167`). For databases, Redis and Elasticsearch the library does not check TLS, not even in C5 mode.
+- **Current state:** Only the Vault adapter enforces HTTPS (`src/adapters/kms/VaultTransitKeyProvider.ts:23`). For databases, Redis and Elasticsearch the library does not check TLS, not even in C5 mode.
 - **Measure:** → [T-016](C5-TODO.md#t-016)
 
 #### CRY-05 · Encryption of data at rest — 🟡 Maturity 3 / E1 · CRITICAL
 - **Current state:**
-  - In C5 mode, payload and metadata are encrypted as one envelope (`Compliance.ts`, `encryptEvent`).
-  - Snapshots are encrypted (`encryptSnapshot`), as are shared cache entries (`Compliance.ts:404`).
+  - In C5 mode, payload and metadata are encrypted as one envelope (`ComplianceRuntime.ts`, `encryptEvent`).
+  - Snapshots are encrypted (`encryptSnapshot`), as are shared cache entries (`EncryptingCacheService.ts:10`).
   - Tests evidence that no plaintext is stored in the database: `test/unit/Compliance.test.ts` and the contract test against all databases (`test/support/contract.ts:184`).
 - **Gap (E):** Ongoing evidence only arises if the CI runs are retained (→ T-012). Without compliance mode there is no application-level encryption (opt-in).
 
 #### CRY-06 · Secure key generation — 🟡 Maturity 3 / E1 · CRITICAL
-- **Current state:** DEKs (`KeyManager.ts:148`) and IVs (`KeyManager.ts:26`) come from `node:crypto.randomBytes`, IDs from `randomBytes` and `randomUUID` (`src/adapters/shared/records.ts:10`).
+- **Current state:** DEKs (`KeyManager.ts:110`) and IVs (`crypto.ts:60`) come from the platform CSPRNG via the Web Crypto API (`crypto.getRandomValues`), key IDs from `crypto.randomUUID`; event IDs from `node:crypto` `randomBytes` (`src/adapters/shared/records.ts:10`).
 - **Gap:** `Math.random` is used for identifiers without a security function:
-  - Realtime topic (`src/adapters/SupabaseEventPublisher.ts:20`)
-  - Index generation (`src/adapters/ElasticsearchReadModelStore.ts:167`)
-  - Backoff jitter (`src/adapters/dynamodb/DynamoDbEventRepository.ts:176`)
+  - Realtime topic (`src/adapters/supabase/SupabaseEventPublisher.ts:20`)
+  - Index generation (`src/adapters/elasticsearch/ElasticsearchReadModelStore.ts:82`)
+  - Backoff jitter (`src/adapters/dynamodb/DynamoDbEventRepository.ts:139`)
 
   This is not key material. To avoid follow-up questions, the CSPRNG should nevertheless be used throughout. → [T-017](C5-TODO.md#t-017)
 
 #### CRY-07 · Key rotation — 🟡 Maturity 3 / E1 · HIGH
-- **Current state:** DEKs rotate automatically after `dataKeyRotationDays`, 90 days by default (`KeyManager.ts:83`). Re-wrapping with the current KEK is done by `rewrapAll` (`KeyManager.ts:120`), logged as `key.rewrap`. A test evidences rotation and the decommissioning of the old KEK (`test/unit/Compliance.test.ts:143`). The KEK rotation itself is triggered by the operator.
+- **Current state:** DEKs rotate automatically after `dataKeyRotationDays`, 90 days by default (`KeyManager.ts:45`). Re-wrapping with the current KEK is done by `rewrapAll` (`KeyManager.ts:82`), logged as `key.rewrap`. A test evidences rotation and the decommissioning of the old KEK (`test/unit/Compliance.test.ts:143`). The KEK rotation itself is triggered by the operator.
 
 #### CRY-09/10 · Key provisioning and storage — 🟡 Maturity 2 / E1 · CRITICAL
 - **Current state:**
-  - With AWS, Azure, GCP and Vault, the KEK does not leave the KMS (`src/adapters/kms/KeyProviders.ts`).
-  - DEKs are stored only wrapped; unwrapped DEKs remain in memory for at most `dataKeyCacheMs` (`KeyManager.ts:84`).
-  - Without a key provider, the event store does not start (`Compliance.ts:86-88`).
-- **Gap:** `LocalKeyProvider` (`KeyProviders.ts:13`) is not blocked in C5 mode. A KEK in process memory does not satisfy CRY-10.
+  - With AWS, Azure, GCP and Vault, the KEK does not leave the KMS (`src/adapters/kms/`).
+  - DEKs are stored only wrapped; unwrapped DEKs remain in memory for at most `dataKeyCacheMs` (`KeyManager.ts:46`).
+  - Without a key provider, the event store does not start (`ComplianceRuntime.ts:81-83`).
+- **Gap:** `LocalKeyProvider` (`LocalKeyProvider.ts:10`) is not blocked in C5 mode. A KEK in process memory does not satisfy CRY-10.
 - **Measure:** → [T-001](C5-TODO.md#t-001)
 
 #### CRY-12/14 · Status changes, secure deactivation — 🟡 Maturity 3 / E1 · CRITICAL
-- **Current state:** `shred()` destroys the keys of a scope (`KeyManager.ts:111`) and logs `key.shred`. A test evidences this (`test/unit/Compliance.test.ts:109`).
+- **Current state:** `shred()` destroys the keys of a scope (`KeyManager.ts:73`) and logs `key.shred`. A test evidences this (`test/unit/Compliance.test.ts:109`).
 
 #### CRY-13 · Compromised keys — 🟡 Maturity 2 / E1 · HIGH
 - **Current state:** A KEK change followed by `rotateKeyEncryptionKeys()` is possible. For a compromised DEK, however, a procedure for re-encrypting affected data is missing. → [T-019](C5-TODO.md#t-019)
@@ -231,7 +233,7 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 - **Current state:** The lifecycle is logged without gaps: `key.create`, `key.rewrap`, `key.shred` with key ID and scope hash (`KeyManager.ts`).
 
 #### CRY-18/19 · External KMS, customer-managed keys — 🟡 Maturity 3 / E1 · HIGH
-- **Current state:** There are adapters for AWS KMS (with EncryptionContext, `KeyProviders.ts:66`), Azure Key Vault/Managed HSM, Google Cloud KMS (with AAD) and Vault Transit. BYOK is possible via the KMS. Logging of KMS usage takes place in the operator's KMS.
+- **Current state:** There are adapters for AWS KMS (with EncryptionContext, `AwsKmsKeyProvider.ts:23`), Azure Key Vault/Managed HSM, Google Cloud KMS (with AAD) and Vault Transit. BYOK is possible via the KMS. Logging of KMS usage takes place in the operator's KMS.
 
 ### COS — Communication security
 
@@ -264,10 +266,10 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 ### PI — Portability and deletion
 
 #### PI-01 · Input/output interfaces — 🟡 Maturity 3 / E1 · HIGH
-- **Current state:** `exportAggregate()` returns the events decrypted as JSON and logs `data.export` (`Compliance.ts:243`). Integrity validation for the export (hash or signature) is missing. → [T-020](C5-TODO.md#t-020)
+- **Current state:** `exportAggregate()` returns the events decrypted as JSON and logs `data.export` (`ComplianceService.ts:65`). Integrity validation for the export (hash or signature) is missing. → [T-020](C5-TODO.md#t-020)
 
 #### PI-03 · Secure deletion of data — 🟡 Maturity 2 / E1 · CRITICAL
-- **Current state:** `shred()` renders events unreadable, deletes snapshots and clears the caches (`Compliance.ts`, `ComplianceService.shred`). The effect on backups depends on their retention or on the destruction of the KEK (`docs/C5.md`).
+- **Current state:** `shred()` renders events unreadable, deletes snapshots and clears the caches (`ComplianceService.ts`, `shred`). The effect on backups depends on their retention or on the destruction of the KEK (`docs/C5.md`).
 - **Gap:** **Read models** (projections) persist. There is also no proof of deletion for the customer across all stores.
 - **Measure:** → [T-002](C5-TODO.md#t-002)
 
@@ -277,7 +279,7 @@ Counting is per criterion: combined findings such as CRY-09/10 or OPS-30/31 coun
 - **Current state:** `package-lock.json` serves as the inventory. There is no SBOM per release. → [T-009](C5-TODO.md#t-009)
 
 #### AM-09 · Classification and labelling — 🟡 Maturity 3 / E1 · HIGH
-- **Current state:** Event types are classified (`Compliance.ts:117`); the level is labelled in `metadata.es_classification`. A test evidences this (`test/unit/Compliance.test.ts:84`). The annual review of the levels lies with the operator.
+- **Current state:** Event types are classified (`ComplianceRuntime.ts:112`); the level is labelled in `metadata.es_classification`. A test evidences this (`test/unit/Compliance.test.ts:84`). The annual review of the levels lies with the operator.
 
 ### SIM — Security incident management
 

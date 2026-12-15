@@ -31,7 +31,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 ### T-001
 **Block LocalKeyProvider in C5 production operation**
 - **C5:** CRY-09, CRY-10 · **Criticality:** CRITICAL · **Effort:** S (0.5 PD)
-- **Current state:** `LocalKeyProvider` holds the KEK in process memory (`src/adapters/kms/KeyProviders.ts:13`). It is not blocked in C5 mode (`src/app/compliance/Compliance.ts:86`).
+- **Current state:** `LocalKeyProvider` holds the KEK in process memory (`src/adapters/kms/LocalKeyProvider.ts:10`). It is not blocked in C5 mode (`src/app/compliance/ComplianceRuntime.ts:81`).
 - **Implementation:**
   1. Extend `IKeyProvider` with `readonly kind: 'kms' | 'local'`. All KMS adapters return `'kms'`, `LocalKeyProvider` returns `'local'`.
   2. In mode `c5`, `ComplianceRuntime` rejects providers with `'local'`. The exception is `compliance.allowLocalKeys: true`, intended for tests and development; this exception is logged at startup as audit entry `config.warning`.
@@ -224,7 +224,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 ### T-016
 **TLS enforcement in C5 mode**
 - **C5:** CRY-04, COS-08 · **Criticality:** HIGH · **Effort:** M (2 PD)
-- **Current state:** Only Vault enforces HTTPS (`src/adapters/kms/KeyProviders.ts:167`). For databases, Redis and Elasticsearch the library does not check TLS.
+- **Current state:** Only Vault enforces HTTPS (`src/adapters/kms/VaultTransitKeyProvider.ts:23`). For databases, Redis and Elasticsearch the library does not check TLS.
 - **Implementation:**
   1. The executors and client factories get a `requireTls` option. It is the default in C5 mode.
   2. Check per driver:
@@ -258,8 +258,8 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 **Configurable logger with redaction**
 - **C5:** OPS-10, OPS-11 · **Criticality:** HIGH · **Effort:** M (2 PD)
 - **Current state:**
-  - The library writes via `console.error` (among others `src/adapters/RedisCacheService.ts:42`, `src/app/AggregateCache.ts:276`, `src/app/ProjectionEngine.ts:134`).
-  - The Elasticsearch error is passed on as JSON and may contain field values (`src/adapters/ElasticsearchReadModelStore.ts:154`).
+  - The library writes via `console.error` (among others `src/adapters/redis/RedisCacheService.ts:42`, `src/app/AggregateCache.ts:301`, `src/app/ProjectionEngine.ts:76`).
+  - The Elasticsearch error is passed on as JSON and may contain field values (`src/adapters/elasticsearch/ElasticsearchReadModelStore.ts:69`).
 - **Implementation:**
   1. Option `logger` (interface `{ warn, error }`), default `console`. In C5 mode only the error class and code are logged, no messages from third-party systems.
   2. Reduce Elasticsearch errors to `type` and `reason` without value previews.
@@ -272,7 +272,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 ### T-015
 **Persistently anchor the audit chain + monitoring**
 - **C5:** OPS-14, OPS-17 · **Criticality:** HIGH · **Effort:** M (1.5 PD)
-- **Current state:** `HashChainedAuditSink` starts a new chain after every restart (`src/adapters/audit/AuditSinks.ts:32`). Verification of the chain is not planned, and there is no metric for failure of the sink.
+- **Current state:** `HashChainedAuditSink` starts a new chain after every restart (`src/adapters/audit/HashChainedAuditSink.ts:9`). Verification of the chain is not planned, and there is no metric for failure of the sink.
 - **Implementation:**
   1. Optional `anchorStore` (e.g. a table `es_audit_anchor`) for the last hash. On startup, the chain continues from there.
   2. An example job (cron/pg_cron/Lambda) that runs `verifyAuditChain` daily over the SIEM export and alerts on a break.
@@ -285,7 +285,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 ### T-017
 **CSPRNG for all generated identifiers**
 - **C5:** CRY-06 · **Criticality:** HIGH · **Effort:** S (0.5 PD)
-- **Current state:** `Math.random` is used in `src/adapters/SupabaseEventPublisher.ts:20`, `src/adapters/ElasticsearchReadModelStore.ts:167` and `src/adapters/dynamodb/DynamoDbEventRepository.ts:176`. These are identifiers and jitter, not key material.
+- **Current state:** `Math.random` is used in `src/adapters/supabase/SupabaseEventPublisher.ts:20`, `src/adapters/elasticsearch/ElasticsearchReadModelStore.ts:82` and `src/adapters/dynamodb/DynamoDbEventRepository.ts:139`. These are identifiers and jitter, not key material.
 - **Implementation:** Switch to `randomUUID()` or `randomInt()` from `node:crypto`. The lint rule from T-008 prevents regressions.
 - **Acceptance criterion:** `grep -rn "Math.random" src` returns no hits.
 - **Evidence artefact:** Commit, lint rule
@@ -309,7 +309,7 @@ Basis: [C5-AUDIT.md](C5-AUDIT.md). Each task produces an **evidence artefact**, 
 ### T-020
 **Integrity proof for data exports**
 - **C5:** PI-01 · **Criticality:** HIGH · **Effort:** S (1 PD)
-- **Current state:** `exportAggregate()` returns JSON without an integrity proof (`src/app/compliance/Compliance.ts:243`).
+- **Current state:** `exportAggregate()` returns JSON without an integrity proof (`src/app/compliance/ComplianceService.ts:65`).
 - **Implementation:**
   1. The export contains a SHA-256 over the canonical content and optionally a signature via KMS (`IKeyProvider.sign?`).
   2. Function `verifyExport()` for verification.

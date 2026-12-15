@@ -1,50 +1,26 @@
 import {
+    ProjectionError,
     comparePositions,
     type EventRecord,
     EventStoreError,
-    keyId,
     latestPosition,
-    normalizeKey,
     type Position,
     positionOf,
-    type ProjectionContext,
-    type ReadModelChange,
     type ReadModelCollection,
-    type ReadModelKey,
-    type ReadModelPage,
-    type ReadModelQuery,
-    type ReadModelRow,
     START_POSITION,
-    applyChange,
 } from "../domain/index.js";
-import type {IEventPublisher, IEventRepository, IReadModelStore, ReadAllResult} from "../ports/index.js";
-
-export type ProjectionHandler = (event: EventRecord, context: ProjectionContext) => void | Promise<void>;
-
-/**
- * A projection turns events into read models – tables or search indices that queries read
- * directly instead of replaying events.
- */
-export interface ProjectionDefinition {
-    /** Unique name; the checkpoint is stored under it */
-    name: string;
-    /** Increase it after changing handlers or collections: the read models are rebuilt from the first event (default: 1) */
-    version?: number;
-    /** Collections the projection writes to. They belong to it: a rebuild empties them. */
-    collections: ReadonlyArray<string | ReadModelCollection>;
-    /** Handlers by event type. Only events of these types are read. */
-    handlers: Readonly<Record<string, ProjectionHandler>>;
-    /** Only events of these aggregate types */
-    aggregateTypes?: readonly string[];
-    /**
-     * `'inline'` (default): appends through this EventStore return after the projection has processed
-     * the new events, so the writer reads its own writes. `'async'`: processed by `start()`, `catchUp()`
-     * and reads with `consistentWith` only, which keeps appends fast.
-     */
-    mode?: 'inline' | 'async';
-    /** Store of the collections (default: the EventStore's read model store) */
-    store?: IReadModelStore;
-}
+import type {
+    IEventPublisher,
+    IEventRepository,
+    IProjections,
+    IReadModelStore,
+    ProjectionDefinition,
+    ProjectionStatus,
+    ReadAllResult,
+    StartOptions,
+} from "../ports/index.js";
+import {handles, messageOf, type ProjectionState, reached, settlesWithin, sleep} from "./projectionSupport.js";
+import {BatchContext} from "./BatchContext.js";
 
 export interface ProjectionOptions {
     batchSize?: number; // Events per batch; each batch is stored in one commit (default: 500)
@@ -53,28 +29,8 @@ export interface ProjectionOptions {
     onError?: (error: ProjectionError) => void;
 }
 
-export interface StartOptions {
-    intervalMs?: number; // Poll interval (default: 1000)
-    realtime?: boolean; // Also wake up on new events via the event publisher (Supabase Realtime, needs enablePublisher)
-}
 
-export interface ProjectionStatus {
-    name: string;
-    version: number;
-    mode: 'inline' | 'async';
-    position: Position | null; // Checkpoint as last seen by this process (null before the first run)
-    lastError: ProjectionError | null;
-}
 
-/**
- * Error of a projection. `event` is set when a handler failed on it.
- */
-export class ProjectionError extends EventStoreError {
-    constructor(message: string, readonly projection: string, cause?: unknown, readonly event?: EventRecord) {
-        super(message, cause);
-        this.name = 'ProjectionError';
-    }
-}
 
 /** Where a collection is stored and which projection writes it */
 export interface CollectionTarget {
@@ -83,20 +39,6 @@ export interface CollectionTarget {
     projection?: string;
 }
 
-interface ProjectionState {
-    name: string;
-    version: number;
-    mode: 'inline' | 'async';
-    definition: ProjectionDefinition;
-    store: IReadModelStore;
-    collections: Map<string, ReadModelCollection>;
-    eventTypes: string[];
-    position: Position | null;
-    lastError: ProjectionError | null;
-    reportedError?: string;
-    lock: Promise<void>;
-    pendingPass?: Promise<void>;
-}
 
 interface Loop {
     intervalMs: number;
@@ -114,7 +56,7 @@ interface Loop {
  * run the same projection: a batch that lost the race is discarded and processing continues from
  * the stored checkpoint.
  */
-export class ProjectionEngine {
+export class ProjectionEngine implements IProjections {
     private readonly states = new Map<string, ProjectionState>();
     private readonly owners = new Map<string, ProjectionState>();
     private readonly batchSize: number;
@@ -470,174 +412,5 @@ export class ProjectionEngine {
 
     private select(names?: readonly string[]): ProjectionState[] {
         return names ? names.map(name => this.state(name)) : Array.from(this.states.values());
-    }
-}
-
-/**
- * Store-independent queries of read models
- */
-export interface ConsistencyOptions {
-    /**
-     * Wait until the projection writing the collection has processed these events (e.g. the result
-     * of `appendEvents`) or this position before reading – read-your-writes for async projections
-     */
-    consistentWith?: EventRecord | readonly EventRecord[] | Position;
-    timeoutMs?: number; // Default: the engine's waitTimeoutMs
-}
-
-/**
- * Reads read models: by key or with a query, from whichever store holds the collection
- */
-export class ReadModels {
-    constructor(private readonly engine: ProjectionEngine) {}
-
-    /**
-     * Row of a collection by key
-     */
-    async get<T = ReadModelRow>(collection: string, key: ReadModelKey, options: ConsistencyOptions = {}): Promise<T | null> {
-        const target = await this.resolve(collection, options);
-        return target.store.get<T>(target.collection, normalizeKey(target.collection, key));
-    }
-
-    /**
-     * Rows of a collection matching a query
-     */
-    async find<T = ReadModelRow>(collection: string, query: ReadModelQuery & ConsistencyOptions = {}): Promise<ReadModelPage<T>> {
-        const { consistentWith, timeoutMs, ...rest } = query;
-        const target = await this.resolve(collection, { consistentWith, timeoutMs });
-        return target.store.find<T>(target.collection, rest);
-    }
-
-    /**
-     * Wait until the projections writing the given collections (default: all projections) have
-     * processed the events
-     */
-    async waitFor(
-        events: EventRecord | readonly EventRecord[] | Position,
-        options: { collections?: readonly string[]; timeoutMs?: number } = {}
-    ): Promise<void> {
-        const names = options.collections?.map(name => this.engine.collection(name).projection)
-            .filter((name): name is string => name !== undefined);
-        await this.engine.waitFor(toPosition(events), names, options.timeoutMs);
-    }
-
-    private async resolve(collection: string, options: ConsistencyOptions): Promise<CollectionTarget> {
-        const target = this.engine.collection(collection);
-        if (options.consistentWith) {
-            if (!target.projection) throw new EventStoreError(`consistentWith: collection ${collection} is not written by a projection`);
-            await this.engine.waitFor(toPosition(options.consistentWith), [target.projection], options.timeoutMs);
-        }
-        return target;
-    }
-}
-
-/**
- * Collects the changes of one batch. `get` sees the stored row plus the changes made so far.
- */
-class BatchContext implements ProjectionContext {
-    readonly changes: ReadModelChange[] = [];
-    private position: Position = START_POSITION;
-    private ordinal = 0;
-    private readonly loaded = new Map<string, Promise<ReadModelRow | null>>();
-
-    constructor(private readonly state: ProjectionState) {}
-
-    /** Start collecting the changes of the next event */
-    begin(position: Position): void {
-        this.position = position;
-        this.ordinal = 0;
-    }
-
-    upsert(collection: string, row: ReadModelRow): void {
-        const key = normalizeKey(this.collection(collection), row);
-        // Undefined values are not given (as in JSON), so they leave the stored value unchanged
-        const given = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
-        this.push({ op: 'upsert', collection, key, row: structuredClone(given) });
-    }
-
-    increment(collection: string, key: ReadModelKey, values: Record<string, number>): void {
-        const normalized = normalizeKey(this.collection(collection), key);
-        for (const [column, value] of Object.entries(values)) {
-            if (column in normalized) throw new EventStoreError(`increment: ${column} is a key column of ${collection}`);
-            if (typeof value !== 'number' || !Number.isFinite(value)) throw new EventStoreError(`increment: ${column} must be a finite number`);
-        }
-        this.push({ op: 'increment', collection, key: normalized, values: { ...values } });
-    }
-
-    delete(collection: string, key: ReadModelKey): void {
-        const normalized = normalizeKey(this.collection(collection), key);
-        this.push({ op: 'delete', collection, key: normalized });
-    }
-
-    async get<T extends ReadModelRow = ReadModelRow>(collection: string, key: ReadModelKey): Promise<T | null> {
-        const spec = this.collection(collection);
-        const normalized = normalizeKey(spec, key);
-        const id = `${collection}\u0000${keyId(normalized)}`;
-
-        let loaded = this.loaded.get(id);
-        if (!loaded) {
-            loaded = this.state.store.get<ReadModelRow>(spec, normalized);
-            this.loaded.set(id, loaded);
-        }
-
-        let row = structuredClone(await loaded);
-        for (const change of this.changes) {
-            if (change.collection === collection && keyId(change.key) === keyId(normalized)) {
-                row = applyChange(row, change);
-            }
-        }
-        return row as T | null;
-    }
-
-    private push(change: Unpositioned<ReadModelChange>): void {
-        this.changes.push({ ...change, position: this.position, ordinal: this.ordinal++ } as ReadModelChange);
-    }
-
-    private collection(name: string): ReadModelCollection {
-        const collection = this.state.collections.get(name);
-        if (!collection) throw new EventStoreError(`Projection ${this.state.name} does not declare collection ${name}`);
-        return collection;
-    }
-}
-
-type Unpositioned<T> = T extends unknown ? Omit<T, 'position' | 'ordinal'> : never;
-
-function handles(state: ProjectionState, event: EventRecord): boolean {
-    const aggregateTypes = state.definition.aggregateTypes;
-    return Object.hasOwn(state.definition.handlers, event.type)
-        && (!aggregateTypes || aggregateTypes.includes(event.aggregate_type));
-}
-
-function reached(state: ProjectionState, target: Position): boolean {
-    return state.position !== null && comparePositions(state.position, target) >= 0;
-}
-
-function toPosition(value: EventRecord | readonly EventRecord[] | Position): Position {
-    if ('transactionId' in value) return value;
-    const position = latestPosition(Array.isArray(value) ? value : [value as EventRecord]);
-    if (!position) throw new EventStoreError('The events have no position: run sql/eventstore.sql');
-    return position;
-}
-
-function messageOf(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
-
-function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-/**
- * Whether the promise settles (fulfilled or rejected) within `ms`
- */
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<false>(resolve => {
-        timer = setTimeout(() => resolve(false), Math.max(0, ms));
-    });
-    try {
-        return await Promise.race([promise.then(() => true, () => true), timeout]);
-    } finally {
-        clearTimeout(timer);
     }
 }
