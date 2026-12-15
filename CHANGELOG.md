@@ -1,3 +1,13 @@
+# [1.4.0](https://github.com/beatbrackerz/eventstore/compare/v1.3.1...v1.4.0) (2026-12-15)
+
+### Bug Fixes
+
+* allow es_-prefixed MongoDB read models and empty DynamoDB log reads ([31cc1cb](https://github.com/beatbrackerz/eventstore/commit/31cc1cb65ee5f7a62d9d782b2c0823eedadbffcc))
+
+### Features
+
+* support MySQL, SQLite, SQL Server, PostgreSQL, MongoDB, CouchDB, DynamoDB, Firestore and Redis ([2f0627e](https://github.com/beatbrackerz/eventstore/commit/2f0627ec31b91caf6386067894c7a9b75c7ff44a))
+
 ## [1.3.1](https://github.com/beatbrackerz/eventstore/compare/v1.3.0...v1.3.1) (2026-12-15)
 
 ### Bug Fixes
